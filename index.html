@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Courtside Rally</title>
 <meta name="claude:search" content="A tennis hitting-partner finder. Players and parents browse nearby players by UTR, NTRP, gender, handedness and town, post open hits for a day and time, and send invites; accepted invites reveal contact details. Parents manage junior profiles and juniors only see juniors. Players sign in with email; sample players are included for testing. Free and Pro plans. Same court-blue and ball-yellow look as Courtside Tracker. Also called a tennis partner app or hit finder.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2222%22%20fill%3D%22%232e7d4f%22/%3E%3Cpath%20d%3D%22M50%2088C38%2072%2024%2060%2024%2042A26%2026%200%201%201%2076%2042C76%2060%2062%2072%2050%2088Z%22%20fill%3D%22%230f2c4c%22/%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2242%22%20r%3D%2215%22%20fill%3D%22%23d7f03c%22/%3E%3Cpath%20d%3D%22M40%2033c5%206%205%2012%200%2018M60%2033c-5%206-5%2012%200%2018%22%20fill%3D%22none%22%20stroke%3D%22%230f2c4c%22%20stroke-width%3D%222.4%22%20stroke-linecap%3D%22round%22/%3E%3C/svg%3E">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1c4f8a">
+<meta name="apple-mobile-web-app-title" content="Rally">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -23,7 +29,7 @@ a{color:var(--p1)}
 header{background:var(--court);color:#fff;position:sticky;top:0;z-index:5}
 .hd{max-width:620px;margin:0 auto;display:flex;align-items:center;gap:8px;padding:8px 12px;min-height:56px}
 .brand{flex:1;min-width:0;display:flex;align-items:center;gap:10px}
-.blogo{width:38px;height:38px;flex:none;border-radius:10px;box-shadow:0 0 14px rgba(215,240,60,.35)}
+.blogo{width:38px;height:38px;flex:none;border-radius:10px;box-shadow:0 0 0 1.5px rgba(255,255,255,.35)}
 .hd h1{font:800 italic clamp(17px,5.4vw,24px)/1 "Barlow Condensed",sans-serif;margin:0;letter-spacing:.01em;text-transform:uppercase;white-space:nowrap;padding-right:.2em}
 .hd h1 b{color:var(--ball);font-weight:800}
 .sub{font-size:12px;line-height:1.2;margin-top:3px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -158,7 +164,7 @@ body.busy{cursor:progress}body.busy main button{pointer-events:none;opacity:.85}
 <body>
 <header><div class="hd">
   <button class="ib" id="back" data-act="back" aria-label="Back" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-  <div class="brand"><svg class="blogo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#d7f03c"/><g fill="none" stroke="#0f2c4c" stroke-width="2.6" stroke-linecap="round"><circle cx="20" cy="20" r="10.5"/><path d="M12.6 12.4c3.6 4.2 3.6 10.9 0 15.2M27.4 12.4c-3.6 4.2-3.6 10.9 0 15.2"/></g></svg>
+  <div class="brand"><svg class="blogo" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="22" fill="#2e7d4f"/><path d="M50 88C38 72 24 60 24 42A26 26 0 1 1 76 42C76 60 62 72 50 88Z" fill="#0f2c4c"/><circle cx="50" cy="42" r="15" fill="#d7f03c"/><path d="M40 33c5 6 5 12 0 18M60 33c-5 6-5 12 0 18" fill="none" stroke="#0f2c4c" stroke-width="2.4" stroke-linecap="round"/></svg>
   <div><h1>Courtside <b>Rally</b></h1><div class="sub">Find someone to hit with</div></div></div>
   <button class="whochip" id="whoBtn" data-act="go" data-v="who" aria-label="Switch player" hidden></button>
   <button class="ib" data-act="theme" aria-label="Toggle dark or light mode" id="themeBtn"></button>
@@ -181,7 +187,7 @@ body.busy{cursor:progress}body.busy main button{pointer-events:none;opacity:.85}
    The database enforces the safety rules and plan limits (see rally/SUPABASE.md);
    this page mirrors them so people get clear messages before they hit a wall.
    ============================================================ */
-const VERSION='0.2';
+const VERSION='0.2.4';
 const SB={url:'https://xnazxvtnpxifogvbrbws.supabase.co',key:'sb_publishable_aNM_gCBDFX85WAum_4za-w_WnECePLw'};
 const FREE_INVITES=3, FREE_POSTS=1, FREE_MILES=15, MAX_MILES=40;
 const PRO=['family','invites','filters','posts','recurring','alerts','favorites','distance'];
@@ -263,18 +269,21 @@ const mi=n=>n<1?'under 1 mi':Math.round(n)+' mi';
 const num=v=>v==null?null:+v;
 const mapP=r=>({id:r.id,acct:r.user_id,name:r.name,junior:r.junior,age:r.age_group,g:r.gender,utr:num(r.utr),ntrp:num(r.ntrp),hand:r.hand,towns:r.towns||[],travel:r.travel_miles,utrLink:r.utr_link||'',active:r.active,sample:r.is_sample,created:r.created_at||''});
 const mapPost=r=>({id:r.id,by:r.player_id,owner:r.user_id,d:r.day,t:String(r.start_time).slice(0,5),dur:r.duration_min,town:r.town_id,min:num(r.utr_min),max:num(r.utr_max),court:r.has_court,note:r.note||'',rec:r.weekly,status:r.status});
-const mapInv=r=>({id:r.id,from:r.from_player,to:r.to_player,fromUser:r.from_user,toUser:r.to_user,post:r.post_id,d:r.day,t:String(r.start_time).slice(0,5),dur:r.duration_min,town:r.town_id,note:r.note||'',parent:r.parent_present,status:r.status,created:r.created_at});
+const mapInv=r=>({id:r.id,from:r.from_player,to:r.to_player,fromUser:r.from_user,toUser:r.to_user,post:r.post_id,d:r.day,t:String(r.start_time).slice(0,5),dur:r.duration_min,town:r.town_id,note:r.note||'',parent:r.parent_present,status:r.status,created:r.created_at,cancelledBy:r.cancelled_by||null});
 
 /* ---------- plans ---------- */
-const isPro=()=>{const e=S.ent;if(!e)return false;const now=Date.now();
+/* no plan row yet = still in account setup; every new Rally account starts on the 14-day Pro trial */
+const isPro=()=>{const e=S.ent;if(!e)return !S.acct;const now=Date.now();
   return(e.plan==='pro'&&(!e.pro_until||Date.parse(e.pro_until)>now))||(e.plan==='trial'&&Date.parse(e.trial_ends_at)>now)};
 const daysLeft=()=>S.ent&&S.ent.plan==='trial'?Math.max(0,Math.ceil((Date.parse(S.ent.trial_ends_at)-Date.now())/864e5)):0;
 const can=f=>isPro()||!PRO.includes(f);
 const monthStart=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),1).getTime()};
 const sentThisMonth=()=>S.invites.filter(i=>i.fromUser===UID()&&!i.post&&Date.parse(i.created)>=monthStart()).length;
 const invitesLeft=()=>can('invites')?Infinity:Math.max(0,FREE_INVITES-sentThisMonth());
-const myOpenPosts=()=>S.posts.filter(x=>x.owner===UID()&&x.status==='open'&&x.d>=today());
-const planName=()=>{const e=S.ent;if(!e)return'Free';if(e.plan==='pro'&&isPro())return'Pro';if(e.plan==='trial'&&daysLeft()>0)return'Pro trial';return'Free'};
+const nowHM=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
+const upcoming=x=>x.d>today()||(x.d===today()&&x.t>nowHM()); /* a hit disappears once its start time passes */
+const myOpenPosts=()=>S.posts.filter(x=>x.owner===UID()&&x.status==='open'&&upcoming(x));
+const planName=()=>{const e=S.ent;if(!e)return S.acct?'Free':'Pro trial';if(e.plan==='pro'&&isPro())return'Pro';if(e.plan==='trial'&&daysLeft()>0)return'Pro trial';return'Free'};
 
 /* ---------- safety mirror (the database enforces the same) ---------- */
 const sameTier=(a,b)=>!!a&&!!b&&a.junior===b.junior;
@@ -315,10 +324,22 @@ function upsell(f){const u=UPS[f]||['Pro feature',''];
   <p class="note" style="margin:0">Always free: being found, posting one open hit, replying "I'm in", and accepting invites.</p>
   <button class="btn pri" data-act="upgrade">Upgrade to Pro</button><button class="btn" data-act="upclose">Not now</button></div></div>`}
 const closeSheet=()=>{$('#sheet').innerHTML=''};
+/* after "Can't make it": nudge the player to message the other side, with the text ready to send */
+function callOffSheet(i){const me=cur(),p=P(i.from===me.id?i.to:i.from),c=S.contacts[i.id]||{},first=(c.name||p&&p.name||'there').split(' ')[0];
+  const msg=`Hi ${first}, sorry, I can't make our tennis hit ${i.d===today()?'today':i.d===dayStr(1)?'tomorrow':'on '+fmtD(i.d)} at ${fmtT(i.t)} in ${T(i.town).name}. I've cancelled it in Courtside Rally. Hope we can play another time! - ${(S.acct&&S.acct.name||me.name).split(' ')[0]}`;
+  const tel=String(c.phone||'').replace(/[^\d+]/g,''),wa=tel.replace(/^\+/,'').replace(/^(?=\d{10}$)/,'1'),enc=encodeURIComponent(msg);
+  S.lastMsg=msg;
+  $('#sheet').innerHTML=`<div class="ov" data-act="upclose"><div class="dsheet" data-act="noop" role="dialog" aria-label="Let them know"><h3>Hit called off</h3>
+  <p class="note" style="margin:0"><b>We recommend sending ${esc(first)} a quick message</b> so they don't miss it and can find someone else. ${p&&p.junior?'This goes to their parent. ':''}Here's one ready to go:</p>
+  <div class="card" style="font-size:15px">${esc(msg)}</div>
+  ${tel?`<div class="grid2"><a class="btn pri" href="sms:${esc(tel)}?&body=${enc}" data-act="sentMsg">Text</a><a class="btn" href="https://wa.me/${esc(wa)}?text=${enc}" target="_blank" rel="noopener" data-act="sentMsg">WhatsApp</a></div>`:''}
+  ${tel?`<p class="note" style="margin:0">${esc(c.name||first)} · ${esc(c.phone)}${c.pref==='whatsapp'?' · prefers WhatsApp':''}</p>`:''}
+  ${p&&p.sample?'<p class="note" style="margin:0">Sample player: this number is not real, so there is no need to send it.</p>':''}
+  <button class="btn" data-act="copyMsg">Copy message</button><button class="btn" data-act="upclose">Done</button></div></div>`}
 async function busy(fn){if(S.busy)return;S.busy=true;document.body.classList.add('busy');try{return await fn()}finally{S.busy=false;document.body.classList.remove('busy')}}
 
 /* ---------- navigation ---------- */
-const ROOTS=['hits','find','invites','me'],GATED=['auth','onboard','loading','offline'];
+const ROOTS=['hits','find','invites','me'],GATED=['auth','onboard','loading','offline','resetpw'];
 function go(v,arg=null,push=true){if(push&&(S.view!==v||S.arg!==arg)&&!GATED.includes(S.view))S.stack.push([S.view,S.arg]);S.view=v;S.arg=arg;window.scrollTo(0,0);render()}
 function back(){const p=S.stack.pop();if(p){S.view=p[0];S.arg=p[1]}else{S.view='hits';S.arg=null}render()}
 
@@ -350,6 +371,10 @@ async function loadContacts(){const need=S.invites.filter(i=>i.status==='accepte
   await Promise.all(need.map(async i=>{try{const r=await rpc('rally_contact',{p_invite:i.id});if(r&&r[0])S.contacts[i.id]=r[0]}catch(e){}}))}
 async function refresh(silent){try{await loadAll();if(!mine().length&&S.view!=='onboard'){S.view='onboard'}render()}
   catch(e){if(e.authLost){S.view='auth';render();return}if(!silent)toast(errMsg(e))}}
+const seenKey=()=>'cr:seenW:'+UID();
+const seenW=()=>{try{return JSON.parse(localStorage.getItem(seenKey())||'[]')}catch(e){return[]}};
+const unseenW=c=>S.invites.filter(i=>i.status==='withdrawn'&&i.cancelledBy&&i.cancelledBy!==UID()&&(i.from===c||i.to===c)&&i.d>=today()&&!seenW().includes(i.id));
+function markSeenW(c){const ids=unseenW(c).map(i=>i.id);if(!ids.length)return;try{localStorage.setItem(seenKey(),JSON.stringify([...seenW(),...ids].slice(-200)))}catch(e){}}
 const setCur=id=>{S.cur=id;try{localStorage.setItem('cr:cur:'+UID(),id)}catch(e){}};
 
 /* ---------- auth actions ---------- */
@@ -377,6 +402,10 @@ function showOffline(e){if(e&&e.status)return;S.offline=true}
 
 /* ---------- views ---------- */
 const V={};
+V.resetpw=()=>`<h2>Choose a new password</h2><p class="note" style="margin:-6px 0 14px">You opened a password reset link. Set your new password to finish. It also works for Courtside Tracker.</p>
+  <form id="resetForm" novalidate><label class="f">New password<input type="password" name="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters"></label>
+  <label class="f">Type it again<input type="password" name="password2" required minlength="8" autocomplete="new-password"></label>
+  <p class="err" id="rErr" hidden></p><button class="btn pri" type="submit" style="min-height:54px">Save new password</button></form>`;
 V.loading=()=>'<p class="note" style="padding:40px 0;text-align:center">Loading…</p>';
 V.auth=()=>{const up=S.authMode==='up';return`<div class="hero" style="margin-top:8px"><h2 style="margin:0">${up?'Find someone to hit with':'Welcome back'}</h2><p class="note" style="margin:0;max-width:420px">${up?'Create a free account to see players near you, post open hits and send invites. Parents can add their kids.':'Sign in to see your hits and invites.'}</p></div>
   <div class="seg2" role="tablist"><button class="${up?'on':''}" data-act="authmode" data-m="up">Create account</button><button class="${up?'':'on'}" data-act="authmode" data-m="in">Sign in</button></div>
@@ -403,7 +432,7 @@ function playerFields(d,isNew,hasAdult){const j=!!d.junior;return`
   <label class="f">Will travel up to${sel('travel',[5,10,15,25,40].map(n=>[n,n+' miles'+(n>FREE_MILES&&!can('distance')?' (Pro)':'')]),d.travel||15)}</label>`}
 
 V.onboard=()=>{const a=S.acct,first=!a;return`<h2>${first?'Set up your account':'Add your first player'}</h2>
-  <p class="note" style="margin:-6px 0 14px">${first?'Two quick parts: how other players reach you once you agree to a hit, and your first player profile.':'Add yourself or your child to start finding hits.'}</p>
+  <p class="note" style="margin:-6px 0 14px">${first?'Two quick parts: how other players reach you once you agree to a hit, and your first player profile. New accounts get every Pro feature free for 14 days.':'Add yourself or your child to start finding hits.'}</p>
   <form id="onbForm">
   ${first?`<div class="card" style="display:grid;gap:12px"><b>You (the account holder)</b>
     <label class="f">Your name<input type="text" name="aname" required autocomplete="name" placeholder="e.g. Sam Rivera"></label>
@@ -422,7 +451,7 @@ V.who=()=>{const m=[...mine()].sort((a,b)=>(a.junior-b.junior)||a.created.locale
 function postCard(x){const p=P(x.by),me=cur();if(!p)return'';const mineP=p.acct===UID(),resp=S.invites.find(i=>i.post===x.id&&i.from===me.id);
   let act='';
   if(mineP)act=x.status==='open'?`<div class="acts2"><button class="btn danger sm" data-act="cancelPost" data-id="${esc(x.id)}">Cancel this hit</button></div>`:`<span class="tag">${x.status==='filled'?'Filled':'Cancelled'}</span>`;
-  else if(resp)act=`<button class="btn" disabled>${resp.status==='accepted'?'Confirmed. See Invites':resp.status==='declined'?'They passed this time':resp.status==='cancelled'?'You cancelled':'Request sent. Waiting for a reply'}</button>`;
+  else if(resp)act=`<button class="btn" disabled>${resp.status==='accepted'?'Confirmed. See Invites':resp.status==='declined'?'They passed this time':resp.status==='cancelled'?'You cancelled':resp.status==='withdrawn'?'Called off':'Request sent. Waiting for a reply'}</button>`;
   else act=`<button class="btn pri" data-act="imin" data-id="${esc(x.id)}">I'm in</button>`;
   return`<div class="post"><button class="ph" data-act="go" data-v="player" data-id="${esc(p.id)}" style="text-align:left">${av(p)}<span class="g"><b>${esc(p.name)}${p.junior?' · '+esc(p.age):''}</b><small>${esc(level(p))} · ${handL(p)}${mineP?'':' · '+mi(distT(x.town))}</small></span>${!mineP&&fits(x,me)?'<span class="tag ok">Your level</span>':''}${sampleTag(p)}</button>
   <div class="when">${when(x)}</div>
@@ -430,10 +459,10 @@ function postCard(x){const p=P(x.by),me=cur();if(!p)return'';const mineP=p.acct=
   ${x.note?`<p class="pnote">${esc(x.note)}</p>`:''}${act}</div>`}
 
 V.hits=()=>{const me=cur(),r=radius();
-  const all=S.posts.filter(x=>x.status==='open'&&x.d>=today()&&visible(P(x.by)));
+  const all=S.posts.filter(x=>x.status==='open'&&upcoming(x)&&visible(P(x.by)));
   const near=all.filter(x=>distT(x.town)<=r),far=all.length-near.length;
   const list=near.filter(x=>S.hf!=='fit'||fits(x,me)).sort((a,b)=>(a.d+a.t).localeCompare(b.d+b.t));
-  const own=S.posts.filter(x=>x.by===me.id&&x.d>=today()&&x.status!=='cancelled');
+  const own=S.posts.filter(x=>x.by===me.id&&upcoming(x)&&x.status!=='cancelled');
   return`<div class="tiles"><button class="tile" data-act="newPost"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Post a hit</button></div>
   ${own.length?`<h3>Your hits</h3><div class="list">${own.map(postCard).join('')}</div>`:''}
   <h3>Open hits near ${esc(home().name)} <span style="font-weight:500">· within ${r} mi · ${me.junior?'juniors only':'adults'}</span></h3>
@@ -480,7 +509,7 @@ V.find=()=>{const f=S.f,r=radius(),adv=can('filters');
   ${far&&!can('distance')?`<button class="item" data-act="upsell" data-f="distance" style="margin-top:12px"><span class="g"><span class="t">${far} more player${far>1?'s':''} farther than ${FREE_MILES} mi</span><span class="s" style="display:block">Pro lets you travel up to ${MAX_MILES} mi.</span></span><span class="tag pro">Pro</span></button>`:''}`};
 
 V.player=()=>{const p=P(S.arg);if(!p||!visible(p))return'<div class="empty">This player is not available.</div>';
-  const fav=S.favs.includes(p.id),posts=S.posts.filter(x=>x.by===p.id&&x.status==='open'&&x.d>=today());
+  const fav=S.favs.includes(p.id),posts=S.posts.filter(x=>x.by===p.id&&x.status==='open'&&upcoming(x));
   return`<div class="hero">${av(p,'xl')}<h2>${esc(p.name)}</h2><div class="meta" style="justify-content:center"><span class="tag">${genderL(p)}</span>${p.junior?`<span class="tag">${esc(p.age)}</span>`:''}<span class="tag">${handL(p)}</span>${sampleTag(p)}</div></div>
   <div class="stats3"><div><b class="num">${p.utr!=null?p.utr.toFixed(1):'–'}</b><small>UTR</small></div><div><b class="num">${p.junior?esc(p.age):p.ntrp!=null?p.ntrp.toFixed(1):'–'}</b><small>${p.junior?'Age group':'NTRP'}</small></div><div><b class="num">${p.travel}</b><small>Travels (mi)</small></div></div>
   <div class="card" style="display:grid;gap:6px"><div><b>Plays in</b> <span class="note">${p.towns.map(t=>esc(T(t).name)).join(', ')} · ${mi(distP(p))} from you</span></div>
@@ -512,18 +541,20 @@ function contactBox(i,p){const c=S.contacts[i.id];if(!c)return'<p class="note" s
   ${p.sample?'<span class="note">Sample player: this number is not real.</span>':''}
   <button class="link" data-act="courtside" style="justify-self:start">Track this match in Courtside Tracker</button></div>`}
 function invCard(i){const c=cur().id,inc=i.to===c,p=P(inc?i.from:i.to),st=i.status;if(!p)return'';
-  const tag={pending:inc?'<span class="tag warn">Needs your reply</span>':'<span class="tag warn">Waiting</span>',accepted:'<span class="tag ok">Confirmed</span>',declined:'<span class="tag bad">Declined</span>',cancelled:'<span class="tag">Cancelled</span>'}[st];
+  const tag={pending:inc?'<span class="tag warn">Needs your reply</span>':'<span class="tag warn">Waiting</span>',accepted:'<span class="tag ok">Confirmed</span>',declined:'<span class="tag bad">Declined</span>',cancelled:'<span class="tag">Cancelled</span>',withdrawn:'<span class="tag bad">Called off</span>'}[st];
   let act='';
   if(st==='pending'&&inc)act=`<div class="acts2"><button class="btn" data-act="respond" data-a="declined" data-id="${esc(i.id)}">Decline</button><button class="btn pri" data-act="respond" data-a="accepted" data-id="${esc(i.id)}">Accept</button></div>`;
   else if(st==='pending')act=`<button class="btn sm danger" data-act="respond" data-a="cancelled" data-id="${esc(i.id)}" style="justify-self:start">Cancel invite</button>`;
-  else if(st==='accepted')act=contactBox(i,p);
+  else if(st==='accepted')act=contactBox(i,p)+`<button class="btn sm danger" data-act="respond" data-a="withdrawn" data-id="${esc(i.id)}" style="justify-self:start">Can't make it</button>`;
+  else if(st==='withdrawn')act=`<p class="pnote" style="border-left-color:var(--bad)">${i.cancelledBy===UID()?'You called this hit off.':esc(p.name.split(' ')[0])+' can\'t make it anymore. The hit is off.'}${i.post&&i.cancelledBy!==UID()&&S.posts.some(x=>x.id===i.post&&x.owner===UID())?' Your open hit is listed again so someone else can take it.':''}</p>`;
   return`<div class="post"><button class="ph" data-act="go" data-v="player" data-id="${esc(p.id)}" style="text-align:left">${av(p)}<span class="g"><b>${inc?'From ':'To '}${esc(p.name)}${p.junior?' · '+esc(p.age):''}</b><small>${esc(level(p))} · ${handL(p)}</small></span>${tag}</button>
   <div class="when">${when(i)}</div><div class="meta"><span class="tag">${esc(T(i.town).name)}</span>${i.post?'<span class="tag">Reply to an open hit</span>':''}${i.parent?'<span class="tag ok">Parent will be there</span>':''}${sampleTag(p)}</div>
   ${i.note?`<p class="pnote">${esc(i.note)}</p>`:''}${act}</div>`}
 V.invites=()=>{const c=cur().id,all=S.invites.filter(i=>(i.from===c||i.to===c)&&P(i.from===c?i.to:i.from)).sort((a,b)=>(a.d+a.t).localeCompare(b.d+b.t));
-  const L={in:all.filter(i=>i.to===c&&i.status==='pending'),sent:all.filter(i=>i.from===c&&i.status!=='accepted'),ok:all.filter(i=>i.status==='accepted'&&i.d>=today())};
+  const L={in:all.filter(i=>i.to===c&&i.status==='pending'),sent:all.filter(i=>i.from===c&&!['accepted','withdrawn'].includes(i.status)),ok:all.filter(i=>['accepted','withdrawn'].includes(i.status)&&i.d>=today())};
+  const nw=unseenW(c).length;if(S.it==='ok')setTimeout(()=>{markSeenW(c);const b=$('#invBadge');if(b){const k=S.invites.filter(i=>i.to===c&&i.status==='pending').length;b.innerHTML=k?`<span class="badge">${k}</span>`:''}},0);
   const n=L.in.length,list=L[S.it];
-  return`<h2>Invites</h2><div class="seg2" role="tablist"><button role="tab" class="${S.it==='in'?'on':''}" data-act="it" data-t="in">Incoming${n?`<span class="badge">${n}</span>`:''}</button><button role="tab" class="${S.it==='sent'?'on':''}" data-act="it" data-t="sent">Sent</button><button role="tab" class="${S.it==='ok'?'on':''}" data-act="it" data-t="ok">Confirmed</button></div>
+  return`<h2>Invites</h2><div class="seg2" role="tablist"><button role="tab" class="${S.it==='in'?'on':''}" data-act="it" data-t="in">Incoming${n?`<span class="badge">${n}</span>`:''}</button><button role="tab" class="${S.it==='sent'?'on':''}" data-act="it" data-t="sent">Sent</button><button role="tab" class="${S.it==='ok'?'on':''}" data-act="it" data-t="ok">Confirmed${nw&&S.it!=='ok'?`<span class="badge">${nw}</span>`:''}</button></div>
   <div class="list">${list.length?list.map(invCard).join(''):`<div class="empty">${{in:'No invites waiting. When someone invites '+esc(cur().name.split(' ')[0])+', it shows up here.',sent:'Invites you send show up here.',ok:'Confirmed hits show up here, with contact details.'}[S.it]}</div>`}</div>
   <p class="note" style="margin-top:14px">Showing invites for ${esc(cur().name)}. ${mine().length>1?'Switch player at the top to see the others.':''}</p>`};
 
@@ -572,7 +603,7 @@ function render(){
   $('#tabs').hidden=gated;
   const owner={post:'hits',player:'find',invite:'find',editP:'me',editA:'me',who:'me'}[S.view]||S.view;
   document.querySelectorAll('.tab').forEach(t=>{const on=t.dataset.v===owner;t.classList.toggle('on',on);if(on)t.setAttribute('aria-current','page');else t.removeAttribute('aria-current')});
-  const n=c?S.invites.filter(i=>i.to===c.id&&i.status==='pending').length:0;$('#invBadge').innerHTML=n?`<span class="badge">${n}</span>`:'';
+  const n=c?S.invites.filter(i=>i.to===c.id&&i.status==='pending').length+unseenW(c.id).length:0;$('#invBadge').innerHTML=n?`<span class="badge">${n}</span>`:'';
   const w=$('#whoBtn');w.hidden=!c;if(c)w.innerHTML=`${av(c,'sm')}<span>${esc(c.name.split(' ')[0])}</span>`;
   try{app.innerHTML=(V[S.view]||V.hits)()}catch(e){console.error(e);app.innerHTML='<p class="note">Something went wrong showing this screen.</p><button class="btn pri" data-act="tab" data-v="hits">Back to Open hits</button>'}
 }
@@ -605,6 +636,8 @@ document.addEventListener('click',async e=>{const el=e.target.closest('[data-act
   if(a==='reload'){toast('Refreshing…');return refresh()}
   if(a==='upsell')return upsell(el.dataset.f);
   if(a==='upclose')return closeSheet();
+  if(a==='sentMsg'){setTimeout(closeSheet,400);return}
+  if(a==='copyMsg'){try{await navigator.clipboard.writeText(S.lastMsg||'');toast('Message copied')}catch(err){toast('Copy was blocked. Press and hold the text to copy it.')}return}
   if(a==='upgrade'){closeSheet();return toast('Pro upgrades are coming soon. Your trial has everything for now.')}
   if(a==='pick'){setCur(id);S.stack=[];toast('Now playing as '+P(id).name);return go('hits',null,false)}
   if(a==='addP'){if(!can('family')&&mine().length>=1)return upsell('family');return go('editP')}
@@ -622,7 +655,10 @@ document.addEventListener('click',async e=>{const el=e.target.closest('[data-act
       await refresh(true);const r=S.invites.find(i=>i.post===x.id&&i.from===me.id);
       toast(r&&r.status==='accepted'?p.name.split(' ')[0]+' accepted! Contact details are in Invites.':'Request sent to '+p.name.split(' ')[0]);return}
     if(a==='respond'){const act=el.dataset.a;if(act==='cancelled'&&!await ask('Cancel this invite?','Cancel invite'))return;
+      if(act==='withdrawn'){const iv=S.invites.find(x=>x.id===id),op=iv&&P(iv.from===cur().id?iv.to:iv.from);if(!await ask(`Call off this hit? ${op?op.name.split(' ')[0]:'The other player'} will see it in the app, and next we'll help you send them a quick message too.`,"Can't make it"))return}
+      const before=S.invites.find(x=>x.id===id);
       await rpc('rally_respond',{p_invite:id,p_action:act});if(act==='accepted')S.it='ok';
+      if(act==='withdrawn'&&before){await refresh(true);return callOffSheet(before)}
       toast({accepted:'Confirmed! Contact details are below.',declined:'Invite declined',cancelled:'Invite cancelled'}[act]);return refresh()}
     if(a==='fav'){if(!can('favorites'))return upsell('favorites');if(S.favs.includes(id)){await del('rally_favorites','player_id=eq.'+id);toast('Removed from favorites')}else{await ins('rally_favorites',{player_id:id},false);toast('Saved to favorites')}return refresh(true)}
     if(a==='block'){const p=P(id);if(!await ask('Block '+p.name+'? You will not see each other, and they cannot invite you.','Block'))return;await ins('rally_blocks',{player_id:id},false);toast(p.name+' is blocked');S.stack=[];await refresh(true);return go('find',null,false)}
@@ -644,6 +680,9 @@ document.addEventListener('change',e=>{const t=e.target;
 });
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,fd=new FormData(f),o=Object.fromEntries(fd);
   if(f.id==='authForm')return doAuth(o);
+  if(f.id==='resetForm'){const pw=o.password||'';if(pw.length<8)return showErr('#rErr','Use at least 8 characters.');if(pw!==o.password2)return showErr('#rErr','The two passwords do not match.');
+    return busy(async()=>{try{await api('/auth/v1/user',{method:'PUT',body:{password:pw}});toast('Password updated');await loadAll();S.stack=[];S.view=(!S.acct||!mine().length)?'onboard':'hits';render()}
+      catch(err){showErr('#rErr',errMsg(err))}})}
   busy(async()=>{try{
   if(f.id==='onbForm'){const r=readPlayer(f,null);if(r.err)return showErr('#eErr',r.err);
     if(!S.acct){const name=(o.aname||'').trim(),phone=(o.phone||'').trim();if(!name||!phone)return showErr('#eErr','Enter your name and mobile number.');
@@ -678,7 +717,7 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,fd=ne
 /* ---------- start ---------- */
 async function init(){applyTheme();S.view='loading';render();Auth.load();
   const h=takeHash();
-  if(h){try{const u=await sbRaw('/auth/v1/user',{token:h.access_token});Auth.set(sbSession({...h,user:u}))}catch(e){toast('That link has expired. Please try again.')}}
+  if(h){try{const u=await sbRaw('/auth/v1/user',{token:h.access_token});Auth.set(sbSession({...h,user:u}));if(h.type==='recovery'){S.view='resetpw';return render()}}catch(e){toast('That link has expired. Please try again.')}}
   if(!Auth.s){S.view='auth';return render()}
   try{await loadAll();S.view=(!S.acct||!mine().length)?'onboard':(mine().length>1&&can('family')?'who':'hits');render()}
   catch(e){if(e.authLost){S.view='auth';S.authMode='in';return render()}showOffline(e);S.view='auth';S.authMode='in';render();toast(errMsg(e))}
