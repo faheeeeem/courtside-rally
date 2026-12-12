@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Courtside Rally</title>
-<meta name="claude:search" content="A tennis hitting-partner finder. Players and parents browse nearby players by UTR, NTRP, gender, handedness and town, post open hits for a day and time, and send invites; accepted invites reveal contact details. Parents manage junior profiles and juniors only see juniors. Prototype with sample players and a Free/Pro plan switch. Same court-blue and ball-yellow look as Courtside Tracker. Also called a tennis partner app or hit finder.">
+<meta name="claude:search" content="A tennis hitting-partner finder. Players and parents browse nearby players by UTR, NTRP, gender, handedness and town, post open hits for a day and time, and send invites; accepted invites reveal contact details. Parents manage junior profiles and juniors only see juniors. Players sign in with email; sample players are included for testing. Free and Pro plans. Same court-blue and ball-yellow look as Courtside Tracker. Also called a tennis partner app or hit finder.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -57,7 +57,7 @@ h3{font:600 15px/1.3 Barlow,sans-serif;color:var(--mut);margin:22px 0 8px}
 
 form{display:grid;gap:14px}
 label.f,.f{display:grid;gap:6px;font-weight:600;font-size:15px}
-input[type=text],input[type=tel],input[type=url],input[type=number],input[type=date],input[type=time],select,textarea{width:100%;min-height:46px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:16px;font-weight:400}
+input[type=text],input[type=email],input[type=password],input[type=tel],input[type=url],input[type=number],input[type=date],input[type=time],select,textarea{width:100%;min-height:46px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:16px;font-weight:400}
 textarea{min-height:80px;resize:vertical}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
 .seg label{flex:1 1 0;min-width:72px;position:relative}
@@ -151,6 +151,8 @@ textarea{min-height:80px;resize:vertical}
 #modal .box{background:var(--bg);border-radius:16px;padding:18px;max-width:380px;width:100%;display:grid;gap:14px}
 #toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:99px;font-weight:600;z-index:50;display:none;pointer-events:none;max-width:90vw;text-align:center}
 #toast.on{display:block}
+.tag.samp{background:color-mix(in srgb,var(--p1) 14%,transparent);color:var(--p1)}
+body.busy{cursor:progress}body.busy main button{pointer-events:none;opacity:.85}
 </style>
 </head>
 <body>
@@ -175,15 +177,13 @@ textarea{min-height:80px;resize:vertical}
 <script>
 {
 /* ============================================================
-   Courtside Rally v0.1 — clickable prototype with sample data.
-   Everything lives in one data object (DB) saved on this device.
-   v0.2 swaps load/persist and the write helpers for Supabase;
-   the safety rules (sameTier) and plan limits (can, limits) are
-   then enforced again in the database, not only on this page.
+   Courtside Rally v0.2 — connected to Supabase (same project and login as Courtside Tracker).
+   The database enforces the safety rules and plan limits (see rally/SUPABASE.md);
+   this page mirrors them so people get clear messages before they hit a wall.
    ============================================================ */
-const VERSION='0.1';
-const TRIAL_DAYS=14, FREE_INVITES=3, FREE_POSTS=1, FREE_MILES=15, MAX_MILES=40;
-/* Pro features. Finding, being found, receiving and accepting invites are always free. */
+const VERSION='0.2';
+const SB={url:'https://xnazxvtnpxifogvbrbws.supabase.co',key:'sb_publishable_aNM_gCBDFX85WAum_4za-w_WnECePLw'};
+const FREE_INVITES=3, FREE_POSTS=1, FREE_MILES=15, MAX_MILES=40;
 const PRO=['family','invites','filters','posts','recurring','alerts','favorites','distance'];
 const UPS={
   family:['Family profiles','Add a profile for each of your kids and switch between them in one tap.'],
@@ -194,90 +194,98 @@ const UPS={
   alerts:['Alerts','Get told when a player at your level posts a hit in your towns.'],
   favorites:['Favorites','Save players you like hitting with and invite them again in one tap.'],
   distance:['Travel farther','The Free plan shows players within '+FREE_MILES+' miles. Pro goes up to '+MAX_MILES+'.']};
-
-/* Placeholder towns. Swap for the real launch towns (name + map coordinates). */
-const TOWNS=[
-  {id:'oak',name:'Oakdale',lat:40.80,lng:-73.60},{id:'map',name:'Maple Grove',lat:40.86,lng:-73.52},
-  {id:'riv',name:'Riverside',lat:40.74,lng:-73.68},{id:'fai',name:'Fairview',lat:40.90,lng:-73.64},
-  {id:'lak',name:'Lakeside',lat:40.70,lng:-73.46},{id:'hil',name:'Hillcrest',lat:40.84,lng:-73.78},
-  {id:'bro',name:'Brookfield',lat:41.02,lng:-73.40},{id:'ced',name:'Cedar Park',lat:40.64,lng:-73.86}];
 const AGES=['10U','12U','14U','16U','18U'];
 const PARENT_REQUIRED=['10U','12U','14U'];
 
 const $=q=>document.querySelector(q),app=$('#app');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const dayStr=n=>{const d=new Date();d.setDate(d.getDate()+n);return ymd(d)};
 const today=()=>ymd(new Date());
-const monthKey=()=>today().slice(0,7);
+const withTimeout=(p,ms)=>{let t;return Promise.race([p,new Promise((_,rej)=>{t=setTimeout(()=>rej(new Error('timeout')),ms)})]).finally(()=>clearTimeout(t))};
 
-/* ---------- data ---------- */
-const KEY='cr:db';let DB=null;
-function seed(){
-  const acc={me:{name:'Demo Parent',phone:'(555) 555-0100',pref:'text'}},pl=[];
-  const AD=[['Jordan Reyes','M',6.2,4.0,'R',['oak','map'],10],['Priya Shah','F',5.1,3.5,'R',['riv','oak'],15],['Marcus Bell','M',8.4,4.5,'L',['fai'],20],
-    ['Elena Costa','F',6.8,4.0,'L',['map','lak'],10],['Tom Becker','M',4.3,3.5,'R',['hil','oak'],15],['Aisha Grant','F',7.9,4.5,'R',['oak'],25],
-    ['Ken Watanabe','M',5.6,3.5,'L',['lak'],10],['Laura Mills','F',3.8,3.0,'R',['riv'],10],['Diego Alvarez','M',9.6,5.0,'R',['bro'],30],
-    ['Sophie Turner','F',5.9,4.0,'R',['fai','map'],15],['Ray Okafor','M',6.5,4.0,'R',['ced'],20],['Nina Petrov','F',8.8,4.5,'L',['hil'],20]];
-  AD.forEach((a,i)=>{const id='a'+(i+1);acc[id]={name:a[0],phone:'(555) 555-01'+pad(i+1),pref:i%3?'text':'whatsapp'};
-    pl.push({id:'pa'+(i+1),acct:id,name:a[0],junior:false,age:null,g:a[1],utr:a[2],ntrp:a[3],hand:a[4],towns:a[5],travel:a[6],utrLink:i%2?'':'https://app.utrsports.net/',active:true})});
-  const JR=[['Mia K.','F','14U',5.4,'R',['oak'],'Karen K.'],['Leo R.','M','14U',6.1,'L',['map'],'Rob R.'],['Ava T.','F','16U',7.2,'R',['riv'],'Tina T.'],
-    ['Noah S.','M','12U',3.9,'R',['oak'],'Sam S.'],['Zoe L.','F','12U',4.4,'R',['fai'],'Lin L.'],['Eli M.','M','16U',8.0,'R',['lak'],'Mark M.'],
-    ['Chloe P.','F','18U',9.1,'L',['hil'],'Paul P.'],['Owen D.','M','14U',5.8,'R',['oak','map'],'Dee D.']];
-  JR.forEach((j,i)=>{const id='p'+(i+1);acc[id]={name:j[6],parent:true,phone:'(555) 555-01'+pad(i+40),pref:i%2?'text':'whatsapp'};
-    pl.push({id:'pj'+(i+1),acct:id,name:j[0],junior:true,age:j[2],g:j[1],utr:j[3],ntrp:null,hand:j[4],towns:j[5],travel:10,utrLink:'',active:true})});
-  pl.push({id:'me1',acct:'me',name:'Demo Player',junior:false,age:null,g:'M',utr:6.0,ntrp:4.0,hand:'R',towns:['oak'],travel:15,utrLink:'',active:true},
-    {id:'me2',acct:'me',name:'Alex D.',junior:true,age:'14U',g:'M',utr:5.6,ntrp:null,hand:'R',towns:['oak'],travel:10,utrLink:'',active:true});
-  const post=(by,dd,t,dur,town,min,max,court,note)=>({id:newId()+by,by,d:dayStr(dd),t,dur,town,min,max,court,note,rec:false,status:'open',created:Date.now()});
-  const posts=[post('pa1',1,'18:00',90,'oak',5,7,true,'Looking for a couple of sets, ad scoring.'),post('pa4',2,'09:00',120,'map',6,8,false,''),
-    post('pa5',1,'07:00',60,'hil',3.5,5.5,true,'Early hit before work, drills or a set.'),post('pa6',3,'17:30',90,'oak',7,9,true,''),
-    post('pa9',2,'10:00',120,'bro',8.5,11,true,'Match play, 2 sets.'),post('pa2',4,'19:00',90,'riv',4.5,6.5,false,'Under the lights if we can get a court.'),
-    post('pj1',1,'16:00',90,'oak',4.5,6.5,true,'Practice sets before a tournament.'),post('pj8',2,'15:00',60,'map',5,7,false,''),
-    post('pj3',3,'10:00',120,'riv',6.5,8,true,''),post('pj4',1,'17:00',60,'oak',3,5,true,'Rally and points.')];
-  const inv=(from,to,dd,t,dur,town,note,parent)=>({id:newId()+from,from,to,post:null,d:dayStr(dd),t,dur,town,note,parent:!!parent,status:'pending',created:Date.now()-3600e3});
-  const invites=[inv('pa10','me1',2,'18:30',90,'fai','Want to play a set or two?'),inv('pa7','me1',5,'08:00',60,'lak','Saturday morning hit?'),
-    inv('pj2','me2',3,'16:00',90,'map','Leo is getting ready for a 14U tournament. I will be at the court.',true)];
-  return{v:1,accounts:acc,players:pl,posts,invites,meta:{plan:'trial',trialStart:Date.now(),sent:{},favs:[],alerts:[],blocked:[],cur:'me1',theme:'auto'}};
-}
-function load(){try{DB=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){DB=null}if(!DB||DB.v!==1)DB=seed()}
-function persist(){try{localStorage.setItem(KEY,JSON.stringify(DB))}catch(e){}}
+/* ---------- Supabase: auth + REST ---------- */
+const Auth={s:null,load(){try{this.s=JSON.parse(localStorage.getItem('cr:auth')||'null')}catch(e){this.s=null}},
+  set(v){this.s=v;try{v?localStorage.setItem('cr:auth',JSON.stringify(v)):localStorage.removeItem('cr:auth')}catch(e){}}};
+const sbSession=j=>({access_token:j.access_token,refresh_token:j.refresh_token,expires_at:Date.now()+(j.expires_in||3600)*1000,user:{id:j.user.id,email:j.user.email}});
+async function sbRaw(path,{method='GET',body,token,headers={}}={}){
+  const h={apikey:SB.key,...headers};if(token)h.Authorization='Bearer '+token;if(body!==undefined)h['Content-Type']='application/json';
+  const r=await withTimeout(fetch(SB.url+path,{method,headers:h,body:body===undefined?undefined:JSON.stringify(body)}),15000);
+  const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+  if(!r.ok){const e=new Error((j&&(j.msg||j.message||j.error_description||j.error))||('HTTP '+r.status));e.status=r.status;e.code=j&&(j.error_code||j.code);throw e}
+  return j}
+let refreshing=null;
+async function sbToken(){const a=Auth.s;if(!a)return null;if(a.expires_at-Date.now()>60000)return a.access_token;
+  if(!refreshing)refreshing=(async()=>{try{const j=await sbRaw('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:{refresh_token:a.refresh_token}});Auth.set(sbSession(j))}
+    catch(e){if(e.status>=400&&e.status<500){Auth.set(null);e.authLost=true}throw e}finally{refreshing=null}})();
+  await refreshing;return Auth.s&&Auth.s.access_token}
+async function api(path,opt={}){const token=await sbToken();if(!token){const e=new Error('Signed out');e.authLost=true;throw e}return sbRaw(path,{...opt,token})}
+const rest=(t,q='')=>api('/rest/v1/'+t+(q?'?'+q:''));
+const ins=(t,row,ret=true)=>api('/rest/v1/'+t,{method:'POST',body:row,headers:{Prefer:ret?'return=representation':'return=minimal'}});
+const patch=(t,q,row)=>api('/rest/v1/'+t+'?'+q,{method:'PATCH',body:row,headers:{Prefer:'return=minimal'}});
+const del=(t,q)=>api('/rest/v1/'+t+'?'+q,{method:'DELETE',headers:{Prefer:'return=minimal'}});
+const rpc=(fn,args={})=>api('/rest/v1/rpc/'+fn,{method:'POST',body:args});
+function errMsg(e){if(!e)return'Something went wrong.';if(!e.status)return'No connection. Check your internet and try again.';
+  const m=String(e.message||''),c=e.code||'';
+  if(c==='invalid_credentials'||/invalid login/i.test(m))return'Wrong email or password.';
+  if(c==='user_already_exists'||/already registered/i.test(m))return'That email already has an account. Try signing in.';
+  if(c==='weak_password'||(/password/i.test(m)&&/(least|weak|short|characters)/i.test(m)))return'Choose a longer password (at least 8 characters).';
+  if(c==='email_not_confirmed')return'Please confirm your email first. Check your inbox.';
+  if(e.status===429||/rate limit/i.test(c+m))return'Too many tries. Wait a minute and try again.';
+  if(/FREE_LIMIT_INVITES/.test(m))return'FREE_LIMIT_INVITES';
+  if(/has_rating/.test(m))return'Add a UTR or an NTRP rating.';
+  if(/junior_short_name/.test(m))return'For juniors, use first name and last initial only (e.g. Alex D.).';
+  if(/rally_one_adult_per_account/.test(m))return'An account has one adult profile. Add your child instead.';
+  if(/row-level security/.test(m))return'That is not allowed on your plan.';
+  if(e.code==='P0001')return m;
+  return m||'Something went wrong. Try again.'}
 
-/* ---------- lookups ---------- */
-const P=id=>DB.players.find(p=>p.id===id);
-const A=id=>DB.accounts[id];
-const T=id=>TOWNS.find(t=>t.id===id)||TOWNS[0];
-const mine=()=>DB.players.filter(p=>p.acct==='me');
-const usable=()=>{const m=mine();return can('family')?m:m.slice(0,1)};
-const cur=()=>{const u=usable();return u.find(p=>p.id===DB.meta.cur)||u[0]};
+/* ---------- state ---------- */
+const S={view:'loading',arg:null,stack:[],hf:'all',it:'in',f:{town:'',g:'',band:'',min:'',max:'',hand:''},showF:true,authMode:'up',busy:false,
+  towns:[],acct:null,ent:null,players:[],posts:[],invites:[],blocks:[],favs:[],alerts:[],contacts:{},cur:null,offline:false};
+const UID=()=>Auth.s&&Auth.s.user.id;
+const P=id=>S.players.find(p=>p.id===id);
+const T=id=>S.towns.find(t=>t.id===id)||{id,name:id,lat:0,lng:0};
+const mine=()=>S.players.filter(p=>p.acct===UID());
+const usable=()=>{const m=[...mine()].sort((a,b)=>(a.junior-b.junior)||a.created.localeCompare(b.created));return can('family')?m:m.slice(0,1)};
+const cur=()=>{const u=usable();return u.find(p=>p.id===S.cur)||u[0]};
 function miles(a,b){const R=3958.8,r=x=>x*Math.PI/180,dl=r(b.lat-a.lat),dn=r(b.lng-a.lng);
   const h=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
 const home=()=>T(cur().towns[0]);
-const distP=p=>Math.min(...p.towns.map(t=>miles(home(),T(t))));
 const distT=t=>miles(home(),T(t));
+const distP=p=>Math.min(...p.towns.map(distT));
+const nearT=p=>T([...p.towns].sort((a,b)=>distT(a)-distT(b))[0]);
 const radius=()=>can('distance')?Math.min(cur().travel,MAX_MILES):Math.min(cur().travel,FREE_MILES);
 const mi=n=>n<1?'under 1 mi':Math.round(n)+' mi';
 
-/* ---------- plans ---------- */
-const daysLeft=()=>Math.max(0,TRIAL_DAYS-Math.floor((Date.now()-DB.meta.trialStart)/864e5));
-const isPro=()=>DB.meta.plan==='pro'||(DB.meta.plan==='trial'&&daysLeft()>0);
-const can=f=>isPro()||!PRO.includes(f);
-const sentThisMonth=()=>DB.meta.sent[monthKey()]||0;
-const invitesLeft=()=>can('invites')?Infinity:Math.max(0,FREE_INVITES-sentThisMonth());
-const myOpenPosts=()=>DB.posts.filter(x=>x.status==='open'&&P(x.by)&&P(x.by).acct==='me'&&x.d>=today());
-const planName=()=>DB.meta.plan==='pro'?'Pro':DB.meta.plan==='trial'&&daysLeft()>0?'Pro trial':'Free';
+/* row mapping: database rows -> the shapes the screens use */
+const num=v=>v==null?null:+v;
+const mapP=r=>({id:r.id,acct:r.user_id,name:r.name,junior:r.junior,age:r.age_group,g:r.gender,utr:num(r.utr),ntrp:num(r.ntrp),hand:r.hand,towns:r.towns||[],travel:r.travel_miles,utrLink:r.utr_link||'',active:r.active,sample:r.is_sample,created:r.created_at||''});
+const mapPost=r=>({id:r.id,by:r.player_id,owner:r.user_id,d:r.day,t:String(r.start_time).slice(0,5),dur:r.duration_min,town:r.town_id,min:num(r.utr_min),max:num(r.utr_max),court:r.has_court,note:r.note||'',rec:r.weekly,status:r.status});
+const mapInv=r=>({id:r.id,from:r.from_player,to:r.to_player,fromUser:r.from_user,toUser:r.to_user,post:r.post_id,d:r.day,t:String(r.start_time).slice(0,5),dur:r.duration_min,town:r.town_id,note:r.note||'',parent:r.parent_present,status:r.status,created:r.created_at});
 
-/* ---------- safety: adults only meet adults, juniors only meet juniors ---------- */
+/* ---------- plans ---------- */
+const isPro=()=>{const e=S.ent;if(!e)return false;const now=Date.now();
+  return(e.plan==='pro'&&(!e.pro_until||Date.parse(e.pro_until)>now))||(e.plan==='trial'&&Date.parse(e.trial_ends_at)>now)};
+const daysLeft=()=>S.ent&&S.ent.plan==='trial'?Math.max(0,Math.ceil((Date.parse(S.ent.trial_ends_at)-Date.now())/864e5)):0;
+const can=f=>isPro()||!PRO.includes(f);
+const monthStart=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),1).getTime()};
+const sentThisMonth=()=>S.invites.filter(i=>i.fromUser===UID()&&!i.post&&Date.parse(i.created)>=monthStart()).length;
+const invitesLeft=()=>can('invites')?Infinity:Math.max(0,FREE_INVITES-sentThisMonth());
+const myOpenPosts=()=>S.posts.filter(x=>x.owner===UID()&&x.status==='open'&&x.d>=today());
+const planName=()=>{const e=S.ent;if(!e)return'Free';if(e.plan==='pro'&&isPro())return'Pro';if(e.plan==='trial'&&daysLeft()>0)return'Pro trial';return'Free'};
+
+/* ---------- safety mirror (the database enforces the same) ---------- */
 const sameTier=(a,b)=>!!a&&!!b&&a.junior===b.junior;
-const visible=p=>p&&p.acct!=='me'&&p.active!==false&&sameTier(p,cur())&&!DB.meta.blocked.includes(p.id);
+const visible=p=>p&&p.acct!==UID()&&p.active!==false&&sameTier(p,cur())&&!S.blocks.includes(p.id);
 
 /* ---------- formatting ---------- */
 const COLORS=['#1f6fd1','#2e8b57','#c2410c','#7b3fb5','#0f9d8a','#a8431e','#0b3a8f','#9a3412'];
 const initials=n=>{const w=String(n||'?').trim().split(/\s+/).filter(Boolean);return((w[0]||'?')[0]+(w.length>1?w[w.length-1][0]:'')).toUpperCase()};
 const colorOf=s=>{let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return COLORS[h%COLORS.length]};
 const av=(p,sz='')=>`<span class="av ${sz}" style="--c:${colorOf(p.id+p.name)}" aria-hidden="true">${esc(initials(p.name))}</span>`;
-const fmtT=t=>{const[h,m]=t.split(':').map(Number);const d=new Date(2000,0,1,h,m);return d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})};
+const fmtT=t=>{const[h,m]=t.split(':').map(Number);return new Date(2000,0,1,h,m).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})};
 const endT=(t,dur)=>{const[h,m]=t.split(':').map(Number);const x=h*60+m+(+dur||0);return pad(Math.floor(x/60)%24)+':'+pad(x%60)};
 const fmtD=d=>{if(d===today())return'Today';if(d===dayStr(1))return'Tomorrow';const[y,m,dd]=d.split('-').map(Number);return new Date(y,m-1,dd).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})};
 const wday=d=>{const[y,m,dd]=d.split('-').map(Number);return new Date(y,m-1,dd).toLocaleDateString(undefined,{weekday:'long'})};
@@ -286,102 +294,177 @@ const level=p=>[p.utr!=null?'UTR '+p.utr.toFixed(1):'',p.ntrp!=null?'NTRP '+p.nt
 const handL=p=>p.hand==='L'?'Lefty':'Righty';
 const genderL=p=>p.junior?(p.g==='F'?'Girl':'Boy'):(p.g==='F'?'Woman':'Man');
 const range=(a,b)=>`UTR ${+a}–${+b}`;
-const fits=(x,p)=>p.utr!=null&&p.utr>=x.min-0.5&&p.utr<=x.max+0.5;
+const myUtr=p=>p.utr!=null?p.utr:p.ntrp!=null?Math.round(p.ntrp*1.6*10)/10:null; /* rough NTRP->UTR, only for "Your level" hints */
+const fits=(x,p)=>{const u=myUtr(p);return u!=null&&u>=x.min-0.5&&u<=x.max+0.5};
+const sampleTag=p=>p.sample?'<span class="tag samp">Sample</span>':'';
 const seg=(name,opts,val,dis)=>'<div class="seg">'+opts.map(([v,l])=>`<label><input type="radio" name="${name}" value="${esc(v)}"${String(v)===String(val)?' checked':''}${dis?' disabled':''}><span>${esc(l)}</span></label>`).join('')+'</div>';
 const sel=(name,opts,val,extra='')=>`<select name="${name}" ${extra}>`+opts.map(([v,l])=>`<option value="${esc(v)}"${String(v)===String(val)?' selected':''}>${esc(l)}</option>`).join('')+'</select>';
-const townOpts=ids=>(ids||TOWNS.map(t=>t.id)).map(id=>[id,T(id).name]);
+const townOpts=ids=>(ids||S.towns.map(t=>t.id)).map(id=>[id,T(id).name]);
 const timeOpts=()=>{const o=[];for(let h=6;h<=21;h++)for(const m of[0,30])o.push([pad(h)+':'+pad(m),fmtT(pad(h)+':'+pad(m))]);return o};
 const DURS=[[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours']];
+const NTRPS=['2.0','2.5','3.0','3.5','4.0','4.5','5.0','5.5','6.0','6.5','7.0'];
 const lockTag=f=>can(f)?'':' <span class="tag pro">Pro</span>';
 
 /* ---------- small UI helpers ---------- */
-function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2600)}
+function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2800)}
 function ask(msg,ok='OK'){return new Promise(res=>{const m=$('#modal');$('#mmsg').textContent=msg;$('#myes').textContent=ok;m.classList.add('on');
   const done=v=>{m.classList.remove('on');$('#myes').onclick=$('#mno').onclick=null;res(v)};$('#myes').onclick=()=>done(true);$('#mno').onclick=()=>done(false);$('#myes').focus()})}
 function upsell(f){const u=UPS[f]||['Pro feature',''];
   $('#sheet').innerHTML=`<div class="ov" data-act="upclose"><div class="dsheet" data-act="noop" role="dialog" aria-label="Upgrade to Pro"><span class="tag pro" style="justify-self:start">Pro</span><h3>${esc(u[0])}</h3><p class="note" style="margin:0">${esc(u[1])}</p>
   <div class="card"><b>Pro includes</b><ul class="note"><li>Profiles for your kids (family)</li><li>Unlimited invites</li><li>Exact UTR and lefty/righty filters</li><li>Travel up to ${MAX_MILES} miles</li><li>More open hits, plus weekly ones</li><li>Alerts and favorites</li></ul></div>
   <p class="note" style="margin:0">Always free: being found, posting one open hit, replying "I'm in", and accepting invites.</p>
-  <button class="btn pri" data-act="goPro">Start Pro (demo)</button><button class="btn" data-act="upclose">Not now</button></div></div>`}
+  <button class="btn pri" data-act="upgrade">Upgrade to Pro</button><button class="btn" data-act="upclose">Not now</button></div></div>`}
 const closeSheet=()=>{$('#sheet').innerHTML=''};
+async function busy(fn){if(S.busy)return;S.busy=true;document.body.classList.add('busy');try{return await fn()}finally{S.busy=false;document.body.classList.remove('busy')}}
 
 /* ---------- navigation ---------- */
-const S={view:'hits',arg:null,stack:[],hf:'all',it:'in',f:{town:'',g:'',band:'',min:'',max:'',hand:''},showF:true};
-const ROOTS=['hits','find','invites','me'];
-function go(v,arg=null,push=true){if(push&&(S.view!==v||S.arg!==arg))S.stack.push([S.view,S.arg]);S.view=v;S.arg=arg;window.scrollTo(0,0);render()}
+const ROOTS=['hits','find','invites','me'],GATED=['auth','onboard','loading','offline'];
+function go(v,arg=null,push=true){if(push&&(S.view!==v||S.arg!==arg)&&!GATED.includes(S.view))S.stack.push([S.view,S.arg]);S.view=v;S.arg=arg;window.scrollTo(0,0);render()}
 function back(){const p=S.stack.pop();if(p){S.view=p[0];S.arg=p[1]}else{S.view='hits';S.arg=null}render()}
 
 /* ---------- theme ---------- */
 const SUN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>';
 const MOON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
 const viewerTheme=document.documentElement.getAttribute('data-theme');
-const isDark=()=>{const t=DB.meta.theme;return t==='dark'||(t==='auto'&&(viewerTheme==='dark'||(!viewerTheme&&matchMedia('(prefers-color-scheme: dark)').matches)))};
-function applyTheme(){const r=document.documentElement,t=DB.meta.theme;if(t==='auto'){if(viewerTheme)r.setAttribute('data-theme',viewerTheme);else r.removeAttribute('data-theme')}else r.setAttribute('data-theme',t);$('#themeBtn').innerHTML=isDark()?SUN:MOON}
+let theme='auto';try{theme=localStorage.getItem('cr:theme')||'auto'}catch(e){}
+const isDark=()=>theme==='dark'||(theme==='auto'&&(viewerTheme==='dark'||(!viewerTheme&&matchMedia('(prefers-color-scheme: dark)').matches)));
+function applyTheme(){const r=document.documentElement;if(theme==='auto'){if(viewerTheme)r.setAttribute('data-theme',viewerTheme);else r.removeAttribute('data-theme')}else r.setAttribute('data-theme',theme);$('#themeBtn').innerHTML=isDark()?SUN:MOON}
+function setTheme(t){theme=t;try{localStorage.setItem('cr:theme',t)}catch(e){}applyTheme()}
 
-/* ---------- invites ---------- */
-const myInv=()=>{const c=cur().id;return DB.invites.filter(i=>i.from===c||i.to===c)};
-const pendingIn=()=>DB.invites.filter(i=>i.to===cur().id&&i.status==='pending').length;
-const other=i=>P(i.from===cur().id?i.to:i.from);
-function simulateReply(inv){setTimeout(()=>{const x=DB.invites.find(i=>i.id===inv.id);if(!x||x.status!=='pending')return;
-  x.status=Math.random()<0.8?'accepted':'declined';
-  if(x.status==='accepted'&&x.post){const po=DB.posts.find(p=>p.id===x.post);if(po)po.status='filled'}
-  persist();const p=P(x.to);toast(p.name.split(' ')[0]+(x.status==='accepted'?' accepted! Contact details are in Invites.':' can\'t make it this time.'));render()},3500)}
-function createInvite(o){const inv={id:newId(),from:cur().id,status:'pending',created:Date.now(),post:null,note:'',parent:false,...o};
-  if(!sameTier(P(inv.from),P(inv.to))){toast('Adults and juniors cannot invite each other.');return null}
-  DB.invites.push(inv);persist();simulateReply(inv);return inv}
+/* ---------- loading data ---------- */
+async function loadAll(){
+  try{await rpc('rally_refresh_samples')}catch(e){}
+  const u=UID(),t=today();
+  const [towns,acct,ent,players,posts,invites,blocks,favs,alerts]=await Promise.all([
+    rest('rally_towns','select=*&order=name'),rest('rally_accounts','select=*'),rest('entitlements','select=*'),
+    rest('rally_players','select=*&limit=2000'),
+    rest('rally_posts',`select=*&day=gte.${t}&or=(status.eq.open,user_id.eq.${u})&order=day,start_time&limit=1000`),
+    rest('rally_invites','select=*&order=day,start_time&limit=1000'),rest('rally_blocks','select=player_id'),
+    rest('rally_favorites','select=player_id'),rest('rally_alerts','select=*')]);
+  S.towns=towns||[];S.acct=(acct||[])[0]||null;S.ent=(ent||[])[0]||null;S.players=(players||[]).map(mapP);
+  S.posts=(posts||[]).map(mapPost);S.invites=(invites||[]).map(mapInv);S.blocks=(blocks||[]).map(b=>b.player_id);
+  S.favs=(favs||[]).map(f=>f.player_id);S.alerts=alerts||[];
+  try{S.cur=localStorage.getItem('cr:cur:'+u)||S.cur}catch(e){}
+  await loadContacts();S.offline=false}
+async function loadContacts(){const need=S.invites.filter(i=>i.status==='accepted'&&!S.contacts[i.id]);
+  await Promise.all(need.map(async i=>{try{const r=await rpc('rally_contact',{p_invite:i.id});if(r&&r[0])S.contacts[i.id]=r[0]}catch(e){}}))}
+async function refresh(silent){try{await loadAll();if(!mine().length&&S.view!=='onboard'){S.view='onboard'}render()}
+  catch(e){if(e.authLost){S.view='auth';render();return}if(!silent)toast(errMsg(e))}}
+const setCur=id=>{S.cur=id;try{localStorage.setItem('cr:cur:'+UID(),id)}catch(e){}};
+
+/* ---------- auth actions ---------- */
+async function doAuth(fd){const er=$('#authErr'),btn=$('#authBtn');er.hidden=true;const email=(fd.email||'').trim(),pw=fd.password||'';
+  if(S.authMode==='up'&&pw.length<8){er.textContent='Choose a longer password (at least 8 characters).';er.hidden=false;return}
+  btn.disabled=true;const old=btn.textContent;btn.textContent='One moment…';
+  try{
+    if(S.authMode==='up'){const j=await sbRaw('/auth/v1/signup',{method:'POST',body:{email,password:pw}});
+      if(!(j&&j.access_token)){er.textContent='Check your email and tap the confirmation link, then sign in.';er.classList.remove('err');er.hidden=false;return}
+      Auth.set(sbSession(j))}
+    else{const j=await sbRaw('/auth/v1/token?grant_type=password',{method:'POST',body:{email,password:pw}});Auth.set(sbSession(j))}
+    S.view='loading';render();await loadAll();S.stack=[];
+    if(!S.acct||!mine().length){S.view='onboard';render()}else{go('hits',null,false);toast('Signed in')}
+  }catch(e){er.classList.add('err');er.textContent=e.status===undefined&&!navigator.onLine?'No connection.':errMsg(e);er.hidden=false;if(!e.status)showOffline(e)}
+  finally{btn.disabled=false;btn.textContent=old}}
+async function doForgot(){const em=$('#authForm')&&$('#authForm').elements.email;const email=em?em.value.trim():'';if(!email)return toast('Enter your email above first');
+  try{await sbRaw('/auth/v1/recover?redirect_to='+encodeURIComponent(location.origin+location.pathname),{method:'POST',body:{email}});toast('If that email has an account, a reset link is on its way')}catch(e){toast(errMsg(e))}}
+async function doSignOut(){if(!await ask('Sign out of Courtside Rally on this device?','Sign out'))return;
+  try{await sbRaw('/auth/v1/logout',{method:'POST',token:Auth.s&&Auth.s.access_token})}catch(e){}
+  Auth.set(null);Object.assign(S,{acct:null,ent:null,players:[],posts:[],invites:[],contacts:{},stack:[]});S.authMode='in';go('auth',null,false)}
+function takeHash(){const h=location.hash.replace(/^#/,'');if(!h.includes('access_token'))return null;const p=new URLSearchParams(h);
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+  return{access_token:p.get('access_token'),refresh_token:p.get('refresh_token'),expires_in:+p.get('expires_in')||3600,type:p.get('type')||'signup'}}
+function showOffline(e){if(e&&e.status)return;S.offline=true}
 
 /* ---------- views ---------- */
 const V={};
+V.loading=()=>'<p class="note" style="padding:40px 0;text-align:center">Loading…</p>';
+V.auth=()=>{const up=S.authMode==='up';return`<div class="hero" style="margin-top:8px"><h2 style="margin:0">${up?'Find someone to hit with':'Welcome back'}</h2><p class="note" style="margin:0;max-width:420px">${up?'Create a free account to see players near you, post open hits and send invites. Parents can add their kids.':'Sign in to see your hits and invites.'}</p></div>
+  <div class="seg2" role="tablist"><button class="${up?'on':''}" data-act="authmode" data-m="up">Create account</button><button class="${up?'':'on'}" data-act="authmode" data-m="in">Sign in</button></div>
+  <form id="authForm" novalidate>
+  <label class="f">Email<input type="email" name="email" required autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false"></label>
+  <label class="f">Password<input type="password" name="password" required autocomplete="${up?'new-password':'current-password'}"${up?' minlength="8" placeholder="At least 8 characters"':''}></label>
+  <p class="note err" id="authErr" role="alert" hidden></p>
+  <button class="btn pri" type="submit" id="authBtn" style="min-height:54px">${up?'Create account':'Sign in'}</button>
+  ${up?'<p class="note" style="margin:0">Already use Courtside Tracker? Sign in with the same email and password.</p>':'<button class="btn" type="button" data-act="forgot">Forgot password?</button>'}
+  </form>${S.offline?`<div class="card note" style="margin-top:14px"><b>Can't reach the server.</b> If you are looking at this inside Claude, open the app from its own web address (your Vercel link) to sign in. Claude previews can't connect to the database.</div>`:''}`};
 
-V.who=()=>{const m=mine();return`<h2>Who's playing?</h2><p class="note" style="margin:-6px 0 14px">Pick a profile. Juniors only see and invite other juniors, and you arrange their hits as the parent.</p>
+function ratingFields(d,junior){return`<div class="row2"><label class="f">UTR<input type="number" name="utr" step="0.01" min="1" max="16.5" value="${d.utr??''}" placeholder="e.g. 6.25" inputmode="decimal"></label>
+  <label class="f" data-adult${junior?' hidden':''}>USTA NTRP${sel('ntrp',[['','Not rated'],...NTRPS.map(x=>[x,x])],d.ntrp!=null&&d.ntrp!==''?(+d.ntrp).toFixed(1):'')}</label></div>
+  <p class="note" style="margin:-6px 0 0" id="rateHint">${junior?'Juniors need a UTR. Not sure? Look it up at app.utrsports.net or use your best estimate.':'Enter a UTR, an NTRP, or both. You need at least one.'}</p>`}
+function playerFields(d,isNew,hasAdult){const j=!!d.junior;return`
+  ${isNew?`<div class="f">Who is this?${seg('kind',[['adult','Me (adult)'],['junior','My child (under 18)']],j?'junior':'adult',false)}</div>${hasAdult?'<p class="note" style="margin:-8px 0 0">An account has one adult profile, so this one is for your child.</p>':''}`:`<p class="note" style="margin:0">${j?'Junior profile':'Adult profile'}</p>`}
+  <label class="f"><span id="nmL">${j?'First name and last initial':'Name'}</span><input type="text" name="name" value="${esc(d.name)}" required placeholder="${j?'e.g. Alex D.':'e.g. Sam Rivera'}" autocomplete="off"></label>
+  <div class="f" id="ageRow"${j?'':' hidden'}>Age group${seg('age',AGES.map(a=>[a,a]),d.age||'14U')}</div>
+  <div class="f">Gender${seg('g',[['M','Male'],['F','Female']],d.g||'M')}</div>
+  ${ratingFields(d,j)}
+  <label class="f">UTR profile link (optional)<input type="url" name="utrLink" value="${esc(d.utrLink)}" placeholder="https://app.utrsports.net/profiles/..."></label>
+  <div class="f">Plays${seg('hand',[['R','Right-handed'],['L','Left-handed']],d.hand||'R')}</div>
+  <div class="f">Towns you play in <span class="note" style="font-weight:400">(first one is home)</span><div class="checks">${S.towns.map(t=>`<label><input type="checkbox" name="towns" value="${esc(t.id)}"${(d.towns||[]).includes(t.id)?' checked':''}><span>${esc(t.name)}</span></label>`).join('')}</div></div>
+  <label class="f">Will travel up to${sel('travel',[5,10,15,25,40].map(n=>[n,n+' miles'+(n>FREE_MILES&&!can('distance')?' (Pro)':'')]),d.travel||15)}</label>`}
+
+V.onboard=()=>{const a=S.acct,first=!a;return`<h2>${first?'Set up your account':'Add your first player'}</h2>
+  <p class="note" style="margin:-6px 0 14px">${first?'Two quick parts: how other players reach you once you agree to a hit, and your first player profile.':'Add yourself or your child to start finding hits.'}</p>
+  <form id="onbForm">
+  ${first?`<div class="card" style="display:grid;gap:12px"><b>You (the account holder)</b>
+    <label class="f">Your name<input type="text" name="aname" required autocomplete="name" placeholder="e.g. Sam Rivera"></label>
+    <label class="f">Mobile number<input type="tel" name="phone" required autocomplete="tel" placeholder="(770) 555-0123"></label>
+    <div class="f">Best way to reach you${seg('pref',[['text','Text'],['whatsapp','WhatsApp']],'text')}</div>
+    <p class="note" style="margin:0">Shared only with players (or parents) after you both agree to a hit.</p></div>`:''}
+  <div class="card" style="display:grid;gap:12px"><b>First player</b>${playerFields({junior:false,towns:[S.towns[0]&&S.towns[0].id].filter(Boolean),travel:15},true,false)}</div>
+  <p class="err" id="eErr" hidden></p>
+  <button class="btn pri" type="submit" style="min-height:54px">Start finding hits</button>
+  <button class="btn" type="button" data-act="signout">Sign out</button></form>`};
+
+V.who=()=>{const m=[...mine()].sort((a,b)=>(a.junior-b.junior)||a.created.localeCompare(b.created));return`<h2>Who's playing?</h2><p class="note" style="margin:-6px 0 14px">Pick a profile. Juniors only see and invite other juniors, and you arrange their hits as the parent.</p>
   <div class="whog">${m.map((p,i)=>{const lock=i>0&&!can('family');return`<button class="wtile${p.id===cur().id?' on':''}" data-act="${lock?'upsell':'pick'}" data-f="family" data-id="${esc(p.id)}">${av(p,'xl')}<b>${esc(p.name)}</b><small>${p.junior?esc(p.age)+' · Junior':'Adult'}</small>${lock?'<span class="lockb">Pro</span>':''}</button>`}).join('')}
-  <button class="wtile add" data-act="${can('family')?'go':'upsell'}" data-v="editP" data-f="family"><span class="plus">+</span><b>Add a player</b><small>Yourself or your child</small>${can('family')?'':'<span class="lockb">Pro</span>'}</button></div>`};
+  <button class="wtile add" data-act="addP"><span class="plus">+</span><b>Add a player</b><small>Yourself or your child</small>${can('family')?'':'<span class="lockb">Pro</span>'}</button></div>`};
 
-function postCard(x){const p=P(x.by),me=cur(),mineP=p.acct==='me',resp=DB.invites.find(i=>i.post===x.id&&i.from===me.id);
+function postCard(x){const p=P(x.by),me=cur();if(!p)return'';const mineP=p.acct===UID(),resp=S.invites.find(i=>i.post===x.id&&i.from===me.id);
   let act='';
-  if(mineP)act=`<div class="acts2"><button class="btn danger sm" data-act="cancelPost" data-id="${esc(x.id)}">Cancel this hit</button></div>`;
-  else if(resp)act=`<button class="btn" disabled>${resp.status==='accepted'?'Confirmed. See Invites':resp.status==='declined'?'They passed this time':'Request sent. Waiting for a reply'}</button>`;
+  if(mineP)act=x.status==='open'?`<div class="acts2"><button class="btn danger sm" data-act="cancelPost" data-id="${esc(x.id)}">Cancel this hit</button></div>`:`<span class="tag">${x.status==='filled'?'Filled':'Cancelled'}</span>`;
+  else if(resp)act=`<button class="btn" disabled>${resp.status==='accepted'?'Confirmed. See Invites':resp.status==='declined'?'They passed this time':resp.status==='cancelled'?'You cancelled':'Request sent. Waiting for a reply'}</button>`;
   else act=`<button class="btn pri" data-act="imin" data-id="${esc(x.id)}">I'm in</button>`;
-  return`<div class="post"><button class="ph" data-act="go" data-v="player" data-id="${esc(p.id)}" style="text-align:left">${av(p)}<span class="g"><b>${esc(p.name)}${p.junior?' · '+esc(p.age):''}</b><small>${esc(level(p))} · ${handL(p)}${mineP?'':' · '+mi(distT(x.town))}</small></span>${!mineP&&fits(x,me)?'<span class="tag ok">Your level</span>':''}</button>
+  return`<div class="post"><button class="ph" data-act="go" data-v="player" data-id="${esc(p.id)}" style="text-align:left">${av(p)}<span class="g"><b>${esc(p.name)}${p.junior?' · '+esc(p.age):''}</b><small>${esc(level(p))} · ${handL(p)}${mineP?'':' · '+mi(distT(x.town))}</small></span>${!mineP&&fits(x,me)?'<span class="tag ok">Your level</span>':''}${sampleTag(p)}</button>
   <div class="when">${when(x)}</div>
   <div class="meta"><span class="tag">${esc(T(x.town).name)}</span><span class="tag">${range(x.min,x.max)}</span><span class="tag ${x.court?'ok':'warn'}">${x.court?'Has a court':'Needs a court'}</span>${x.rec?`<span class="tag">Every ${esc(wday(x.d))}</span>`:''}</div>
   ${x.note?`<p class="pnote">${esc(x.note)}</p>`:''}${act}</div>`}
 
 V.hits=()=>{const me=cur(),r=radius();
-  const all=DB.posts.filter(x=>x.status==='open'&&x.d>=today()&&visible(P(x.by)));
+  const all=S.posts.filter(x=>x.status==='open'&&x.d>=today()&&visible(P(x.by)));
   const near=all.filter(x=>distT(x.town)<=r),far=all.length-near.length;
-  let list=near.filter(x=>S.hf!=='fit'||fits(x,me)).sort((a,b)=>(a.d+a.t).localeCompare(b.d+b.t));
-  const own=myOpenPosts().filter(x=>x.by===me.id);
+  const list=near.filter(x=>S.hf!=='fit'||fits(x,me)).sort((a,b)=>(a.d+a.t).localeCompare(b.d+b.t));
+  const own=S.posts.filter(x=>x.by===me.id&&x.d>=today()&&x.status!=='cancelled');
   return`<div class="tiles"><button class="tile" data-act="newPost"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Post a hit</button></div>
-  ${own.length?`<h3>Your open hits</h3><div class="list">${own.map(postCard).join('')}</div>`:''}
+  ${own.length?`<h3>Your hits</h3><div class="list">${own.map(postCard).join('')}</div>`:''}
   <h3>Open hits near ${esc(home().name)} <span style="font-weight:500">· within ${r} mi · ${me.junior?'juniors only':'adults'}</span></h3>
-  <div class="fchips" role="group" aria-label="Filter open hits"><button class="chip${S.hf==='all'?' on':''}" data-act="hf" data-f="all">All</button><button class="chip${S.hf==='fit'?' on':''}" data-act="hf" data-f="fit">Fits my level</button></div>
+  <div class="fchips" role="group" aria-label="Filter open hits"><button class="chip${S.hf==='all'?' on':''}" data-act="hf" data-f="all">All</button><button class="chip${S.hf==='fit'?' on':''}" data-act="hf" data-f="fit">Fits my level</button><button class="chip" data-act="reload" aria-label="Refresh">↻ Refresh</button></div>
   <div class="list">${list.length?list.map(postCard).join(''):'<div class="empty">No open hits here right now. Post one, and players near you will see it.</div>'}</div>
   ${far&&!can('distance')?`<button class="item" data-act="upsell" data-f="distance" style="margin-top:12px"><span class="g"><span class="t">${far} more open hit${far>1?'s':''} farther than ${FREE_MILES} mi</span><span class="s" style="display:block">Pro lets you travel up to ${MAX_MILES} mi.</span></span><span class="tag pro">Pro</span></button>`:''}`};
 
-V.post=()=>{const me=cur(),u=me.utr??5;
-  return`<h2>Post a hit</h2><p class="note" style="margin:-6px 0 12px">Players at this level near ${esc(T(me.towns[0]).name)} will see it${me.junior?' (juniors only)':''}.</p>
+V.post=()=>{const me=cur(),u=myUtr(me)??5;
+  return`<h2>Post a hit</h2><p class="note" style="margin:-6px 0 12px">Players at this level near ${esc(home().name)} will see it${me.junior?' (juniors only)':''}.</p>
   <form id="postForm">
   <div class="row2"><label class="f">Day<input type="date" name="d" min="${today()}" value="${dayStr(1)}" required></label><label class="f">Start time${sel('t',timeOpts(),'18:00')}</label></div>
   <div class="row2"><label class="f">How long${sel('dur',DURS,90)}</label><label class="f">Town${sel('town',townOpts(),me.towns[0])}</label></div>
-  <div class="row2"><label class="f">UTR from<input type="number" name="min" step="0.5" min="1" max="16" value="${Math.max(1,Math.round((u-1)*2)/2)}"></label><label class="f">UTR to<input type="number" name="max" step="0.5" min="1" max="16" value="${Math.round((u+1)*2)/2}"></label></div>
+  <div class="row2"><label class="f">UTR from<input type="number" name="min" step="0.5" min="1" max="16" value="${Math.max(1,Math.round((u-1)*2)/2)}"></label><label class="f">UTR to<input type="number" name="max" step="0.5" min="1" max="16" value="${Math.min(16,Math.round((u+1)*2)/2)}"></label></div>
   <div class="f">Court${seg('court',[['1','I have a court'],['0','Need a court']],'1')}</div>
-  <label class="f">Note (optional)<textarea name="note" placeholder="e.g. Practice sets, ad scoring"></textarea></label>
+  <label class="f">Note (optional)<textarea name="note" maxlength="240" placeholder="e.g. Practice sets, ad scoring"></textarea></label>
   <label class="ck"><input type="checkbox" name="rec" ${can('recurring')?'':'disabled'}><span>Repeat every week${lockTag('recurring')}</span></label>
   <p class="err" id="pErr" hidden></p>
   <button class="btn pri" type="submit" style="min-height:54px">Post hit</button>
   ${can('posts')?'':`<p class="note" style="margin:0">Free plan: ${FREE_POSTS} open hit at a time.</p>`}</form>`};
 
-function bandOk(p){if(!S.f.band)return true;const[a,b]=S.f.band.split('-').map(Number);return p.utr!=null&&p.utr>=a&&p.utr<b}
+function bandOk(p){if(!S.f.band)return true;const[a,b]=S.f.band.split('-').map(Number);const u=myUtr(p);return u!=null&&u>=a&&u<b}
 V.find=()=>{const f=S.f,r=radius(),adv=can('filters');
-  const pool=DB.players.filter(visible);
+  const pool=S.players.filter(visible);
   const near=pool.filter(p=>distP(p)<=r),far=pool.length-near.length;
   let list=near.filter(p=>(!f.town||p.towns.includes(f.town))&&(!f.g||p.g===f.g)&&bandOk(p));
   if(adv){if(f.min!=='')list=list.filter(p=>p.utr!=null&&p.utr>=+f.min);if(f.max!=='')list=list.filter(p=>p.utr!=null&&p.utr<=+f.max);if(f.hand)list=list.filter(p=>p.hand===f.hand)}
-  const mu=cur().utr??6;list.sort((a,b)=>Math.abs((a.utr??0)-mu)-Math.abs((b.utr??0)-mu)||distP(a)-distP(b));
-  const favs=can('favorites')?pool.filter(p=>DB.meta.favs.includes(p.id)):[];
-  const tile=p=>`<button class="ptile" data-act="go" data-v="player" data-id="${esc(p.id)}">${DB.meta.favs.includes(p.id)&&can('favorites')?'<span class="star" aria-label="Favorite">★</span>':''}${av(p,'lg')}<b>${esc(p.name)}</b><span class="big num">${p.utr!=null?p.utr.toFixed(1):'–'}<small>UTR</small></span>
-    <span class="meta">${p.junior?`<span class="tag">${esc(p.age)}</span>`:p.ntrp!=null?`<span class="tag">NTRP ${p.ntrp.toFixed(1)}</span>`:''}<span class="tag">${handL(p)}</span></span><span class="dist">${esc(T(p.towns[0]).name)} · ${mi(distP(p))}</span></button>`;
+  const mu=myUtr(cur())??6;list.sort((a,b)=>Math.abs((myUtr(a)??0)-mu)-Math.abs((myUtr(b)??0)-mu)||distP(a)-distP(b));
+  const favs=can('favorites')?pool.filter(p=>S.favs.includes(p.id)):[];
+  const tile=p=>`<button class="ptile" data-act="go" data-v="player" data-id="${esc(p.id)}">${S.favs.includes(p.id)&&can('favorites')?'<span class="star" aria-label="Favorite">★</span>':''}${av(p,'lg')}<b>${esc(p.name)}</b>
+    <span class="big num">${p.utr!=null?p.utr.toFixed(1)+'<small>UTR</small>':p.ntrp!=null?p.ntrp.toFixed(1)+'<small>NTRP</small>':'–'}</span>
+    <span class="meta">${p.junior?`<span class="tag">${esc(p.age)}</span>`:p.utr!=null&&p.ntrp!=null?`<span class="tag">NTRP ${p.ntrp.toFixed(1)}</span>`:''}<span class="tag">${handL(p)}</span>${sampleTag(p)}</span><span class="dist">${esc(nearT(p).name)} · ${mi(distP(p))}</span></button>`;
   const bands=[['','Any'],['0-4','Under 4'],['4-6','4–6'],['6-8','6–8'],['8-17','8+']];
   return`<h2>Find players</h2>
   <div class="fpanel"><div class="fhead"><b>${list.length} player${list.length===1?'':'s'} ${cur().junior?'(juniors)':''} within ${r} mi</b><button class="link" data-act="togF">${S.showF?'Hide filters':'Show filters'}</button></div>
@@ -397,12 +480,13 @@ V.find=()=>{const f=S.f,r=radius(),adv=can('filters');
   ${far&&!can('distance')?`<button class="item" data-act="upsell" data-f="distance" style="margin-top:12px"><span class="g"><span class="t">${far} more player${far>1?'s':''} farther than ${FREE_MILES} mi</span><span class="s" style="display:block">Pro lets you travel up to ${MAX_MILES} mi.</span></span><span class="tag pro">Pro</span></button>`:''}`};
 
 V.player=()=>{const p=P(S.arg);if(!p||!visible(p))return'<div class="empty">This player is not available.</div>';
-  const fav=DB.meta.favs.includes(p.id),posts=DB.posts.filter(x=>x.by===p.id&&x.status==='open'&&x.d>=today());
-  return`<div class="hero">${av(p,'xl')}<h2>${esc(p.name)}</h2><div class="meta" style="justify-content:center"><span class="tag">${genderL(p)}</span>${p.junior?`<span class="tag">${esc(p.age)}</span>`:''}<span class="tag">${handL(p)}</span></div></div>
+  const fav=S.favs.includes(p.id),posts=S.posts.filter(x=>x.by===p.id&&x.status==='open'&&x.d>=today());
+  return`<div class="hero">${av(p,'xl')}<h2>${esc(p.name)}</h2><div class="meta" style="justify-content:center"><span class="tag">${genderL(p)}</span>${p.junior?`<span class="tag">${esc(p.age)}</span>`:''}<span class="tag">${handL(p)}</span>${sampleTag(p)}</div></div>
   <div class="stats3"><div><b class="num">${p.utr!=null?p.utr.toFixed(1):'–'}</b><small>UTR</small></div><div><b class="num">${p.junior?esc(p.age):p.ntrp!=null?p.ntrp.toFixed(1):'–'}</b><small>${p.junior?'Age group':'NTRP'}</small></div><div><b class="num">${p.travel}</b><small>Travels (mi)</small></div></div>
   <div class="card" style="display:grid;gap:6px"><div><b>Plays in</b> <span class="note">${p.towns.map(t=>esc(T(t).name)).join(', ')} · ${mi(distP(p))} from you</span></div>
-  ${p.utrLink?`<div><a href="${esc(p.utrLink)}" target="_blank" rel="noopener">See UTR profile</a> <span class="note">· rating linked by the player</span></div>`:'<div class="note">UTR is self-reported.</div>'}
-  ${p.junior?`<div class="note">Junior profile. You will arrange the hit with their parent, ${esc(A(p.acct).name)}.</div>`:''}</div>
+  ${p.utrLink?`<div><a href="${esc(p.utrLink)}" target="_blank" rel="noopener">See UTR profile</a> <span class="note">· rating linked by the player</span></div>`:'<div class="note">Ratings are self-reported.</div>'}
+  ${p.junior?'<div class="note">Junior profile. You arrange the hit with their parent.</div>':''}
+  ${p.sample?'<div class="note">Sample player for testing. Sample players accept invites right away and their phone numbers are not real.</div>':''}</div>
   ${posts.length?`<h3>Open hits</h3><div class="list">${posts.map(postCard).join('')}</div>`:''}
   <div class="list" style="margin-top:16px"><button class="btn pri" data-act="go" data-v="invite" data-id="${esc(p.id)}" style="min-height:54px">Invite to hit</button>
   <button class="btn" data-act="fav" data-id="${esc(p.id)}">${fav&&can('favorites')?'★ Saved to favorites':'☆ Save to favorites'}${lockTag('favorites')}</button>
@@ -410,162 +494,198 @@ V.player=()=>{const p=P(S.arg);if(!p||!visible(p))return'<div class="empty">This
 
 V.invite=()=>{const p=P(S.arg),me=cur();if(!p||!visible(p))return'<div class="empty">This player is not available.</div>';
   const towns=[...new Set([...p.towns,...me.towns])],left=invitesLeft(),need=me.junior&&(PARENT_REQUIRED.includes(p.age)||PARENT_REQUIRED.includes(me.age));
-  return`<div class="ph" style="margin-bottom:12px">${av(p)}<span class="g"><b>Invite ${esc(p.name)}</b><small>${esc(level(p))} · ${handL(p)}</small></span></div>
+  return`<div class="ph" style="margin-bottom:12px">${av(p)}<span class="g"><b>Invite ${esc(p.name)}</b><small>${esc(level(p))} · ${handL(p)}</small></span>${sampleTag(p)}</div>
   <form id="invForm">
   <div class="row2"><label class="f">Day<input type="date" name="d" min="${today()}" value="${dayStr(1)}" required></label><label class="f">Start time${sel('t',timeOpts(),'18:00')}</label></div>
   <div class="row2"><label class="f">How long${sel('dur',DURS,90)}</label><label class="f">Town${sel('town',townOpts(towns),towns[0])}</label></div>
-  <label class="f">Message (optional)<textarea name="note" placeholder="e.g. I have a court at the park. Sets or drills?"></textarea></label>
+  <label class="f">Message (optional)<textarea name="note" maxlength="240" placeholder="e.g. I have a court at the park. Sets or drills?"></textarea></label>
   ${me.junior?`<label class="ck"><input type="checkbox" name="parent" ${need?'required':''}><span>A parent or guardian will be at the court${need?' <span class="note">(required for 14U and younger)</span>':''}</span></label>`:''}
   <p class="err" id="iErr" hidden></p>
-  <button class="btn pri" type="submit" style="min-height:54px"${left===0?' data-limit="1"':''}>Send invite</button>
+  <button class="btn pri" type="submit" style="min-height:54px">Send invite</button>
   ${left===Infinity?'':`<p class="note" style="margin:0">Free plan: ${left} of ${FREE_INVITES} invites left this month.</p>`}
   <p class="note" style="margin:0">Your phone number is shared only if they accept.</p></form>`};
 
-function contactBox(p){const a=A(p.acct),tel=a.phone.replace(/[^\d+]/g,''),wa=tel.replace(/^\+?/,'1');
-  return`<div class="contact"><div><b>${p.junior?'Parent: ':''}${esc(a.name)}</b> <span class="note">· ${esc(a.phone)} · prefers ${a.pref==='whatsapp'?'WhatsApp':'text'}</span></div>
-  <div class="acts"><a class="btn sm" href="sms:${esc(tel)}">Text</a><a class="btn sm" href="tel:${esc(tel)}">Call</a><a class="btn sm" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a></div>
+function contactBox(i,p){const c=S.contacts[i.id];if(!c)return'<p class="note" style="margin:0">Loading contact details…</p>';
+  const tel=String(c.phone||'').replace(/[^\d+]/g,''),wa=tel.replace(/^\+/,'').replace(/^(?=\d{10}$)/,'1');
+  return`<div class="contact"><div><b>${p.junior?'Parent: ':''}${esc(c.name)}</b> <span class="note">· ${esc(c.phone||'no number')} · prefers ${c.pref==='whatsapp'?'WhatsApp':'text'}</span></div>
+  ${tel?`<div class="acts"><a class="btn sm" href="sms:${esc(tel)}">Text</a><a class="btn sm" href="tel:${esc(tel)}">Call</a><a class="btn sm" href="https://wa.me/${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a></div>`:''}
+  ${p.sample?'<span class="note">Sample player: this number is not real.</span>':''}
   <button class="link" data-act="courtside" style="justify-self:start">Track this match in Courtside Tracker</button></div>`}
-function invCard(i){const p=other(i),inc=i.to===cur().id,st=i.status;if(!p)return'';
+function invCard(i){const c=cur().id,inc=i.to===c,p=P(inc?i.from:i.to),st=i.status;if(!p)return'';
   const tag={pending:inc?'<span class="tag warn">Needs your reply</span>':'<span class="tag warn">Waiting</span>',accepted:'<span class="tag ok">Confirmed</span>',declined:'<span class="tag bad">Declined</span>',cancelled:'<span class="tag">Cancelled</span>'}[st];
   let act='';
-  if(st==='pending'&&inc)act=`<div class="acts2"><button class="btn" data-act="decline" data-id="${esc(i.id)}">Decline</button><button class="btn pri" data-act="accept" data-id="${esc(i.id)}">Accept</button></div>`;
-  else if(st==='pending')act=`<button class="btn sm danger" data-act="cancelInv" data-id="${esc(i.id)}" style="justify-self:start">Cancel invite</button>`;
-  else if(st==='accepted')act=contactBox(p);
+  if(st==='pending'&&inc)act=`<div class="acts2"><button class="btn" data-act="respond" data-a="declined" data-id="${esc(i.id)}">Decline</button><button class="btn pri" data-act="respond" data-a="accepted" data-id="${esc(i.id)}">Accept</button></div>`;
+  else if(st==='pending')act=`<button class="btn sm danger" data-act="respond" data-a="cancelled" data-id="${esc(i.id)}" style="justify-self:start">Cancel invite</button>`;
+  else if(st==='accepted')act=contactBox(i,p);
   return`<div class="post"><button class="ph" data-act="go" data-v="player" data-id="${esc(p.id)}" style="text-align:left">${av(p)}<span class="g"><b>${inc?'From ':'To '}${esc(p.name)}${p.junior?' · '+esc(p.age):''}</b><small>${esc(level(p))} · ${handL(p)}</small></span>${tag}</button>
-  <div class="when">${when(i)}</div><div class="meta"><span class="tag">${esc(T(i.town).name)}</span>${i.post?'<span class="tag">Reply to an open hit</span>':''}${i.parent?'<span class="tag ok">Parent will be there</span>':''}</div>
+  <div class="when">${when(i)}</div><div class="meta"><span class="tag">${esc(T(i.town).name)}</span>${i.post?'<span class="tag">Reply to an open hit</span>':''}${i.parent?'<span class="tag ok">Parent will be there</span>':''}${sampleTag(p)}</div>
   ${i.note?`<p class="pnote">${esc(i.note)}</p>`:''}${act}</div>`}
-V.invites=()=>{const all=myInv().filter(i=>other(i)&&!DB.meta.blocked.includes(other(i).id)).sort((a,b)=>(a.d+a.t).localeCompare(b.d+b.t)),c=cur().id;
-  const L={in:all.filter(i=>i.to===c&&i.status==='pending'),sent:all.filter(i=>i.from===c&&i.status!=='accepted'),ok:all.filter(i=>i.status==='accepted')};
+V.invites=()=>{const c=cur().id,all=S.invites.filter(i=>(i.from===c||i.to===c)&&P(i.from===c?i.to:i.from)).sort((a,b)=>(a.d+a.t).localeCompare(b.d+b.t));
+  const L={in:all.filter(i=>i.to===c&&i.status==='pending'),sent:all.filter(i=>i.from===c&&i.status!=='accepted'),ok:all.filter(i=>i.status==='accepted'&&i.d>=today())};
   const n=L.in.length,list=L[S.it];
   return`<h2>Invites</h2><div class="seg2" role="tablist"><button role="tab" class="${S.it==='in'?'on':''}" data-act="it" data-t="in">Incoming${n?`<span class="badge">${n}</span>`:''}</button><button role="tab" class="${S.it==='sent'?'on':''}" data-act="it" data-t="sent">Sent</button><button role="tab" class="${S.it==='ok'?'on':''}" data-act="it" data-t="ok">Confirmed</button></div>
   <div class="list">${list.length?list.map(invCard).join(''):`<div class="empty">${{in:'No invites waiting. When someone invites '+esc(cur().name.split(' ')[0])+', it shows up here.',sent:'Invites you send show up here.',ok:'Confirmed hits show up here, with contact details.'}[S.it]}</div>`}</div>
   <p class="note" style="margin-top:14px">Showing invites for ${esc(cur().name)}. ${mine().length>1?'Switch player at the top to see the others.':''}</p>`};
 
-V.me=()=>{const a=A('me'),m=mine(),pl=planName();
+V.me=()=>{const a=S.acct||{},m=[...mine()].sort((x,y)=>(x.junior-y.junior)||x.created.localeCompare(y.created)),pl=planName();
   return`<h2>Profile</h2>
   <div class="plan"><b>${pl==='Pro trial'?'Pro trial · '+daysLeft()+' day'+(daysLeft()===1?'':'s')+' left':pl==='Pro'?'Pro':'Free plan'}</b>
   <span class="note">${pl==='Free'?FREE_INVITES+' invites a month ('+invitesLeft()+' left), '+FREE_POSTS+' open hit, '+FREE_MILES+' mi, one profile.':pl==='Pro'?'Everything unlocked. Thanks for supporting the app.':'You have every Pro feature while the trial lasts. After that you move to Free.'}</span>
   ${pl==='Pro'?'':'<button class="btn" data-act="upsell" data-f="family">See Pro</button>'}</div>
-  <div class="demo"><b>Demo only</b><span class="note">Switch plans to see what is locked. This switch is not in the real app.</span>${seg('plan',[['trial','Trial (day 1)'],['free','Free'],['pro','Pro']],DB.meta.plan==='trial'&&daysLeft()===0?'free':DB.meta.plan)}</div>
-  <h3>Account</h3><button class="item" data-act="go" data-v="editA"><span class="g"><span class="t">${esc(a.name)}</span><span class="s" style="display:block">${esc(a.phone)} · prefers ${a.pref==='whatsapp'?'WhatsApp':'text'} · shared only after you accept</span></span>›</button>
+  <h3>Account</h3><button class="item" data-act="go" data-v="editA"><span class="g"><span class="t">${esc(a.name)}</span><span class="s" style="display:block">${esc(Auth.s.user.email)} · ${esc(a.phone||'no phone')} · prefers ${a.pref==='whatsapp'?'WhatsApp':'text'}</span></span>›</button>
   <h3>Players on this account</h3><div class="list">${m.map((p,i)=>{const lock=i>0&&!can('family');return`<button class="item" data-act="${lock?'upsell':'go'}" data-f="family" data-v="editP" data-id="${esc(p.id)}">${av(p)}<span class="g"><span class="t">${esc(p.name)}</span><span class="s" style="display:block">${p.junior?esc(p.age)+' junior · ':''}${esc(level(p))} · ${handL(p)} · ${p.towns.map(t=>esc(T(t).name)).join(', ')}</span></span>${lock?'<span class="tag pro">Pro</span>':'›'}</button>`}).join('')}
-  <button class="btn" data-act="${can('family')?'go':'upsell'}" data-f="family" data-v="editP">+ Add a player${lockTag('family')}</button></div>
+  <button class="btn" data-act="addP">+ Add a player${lockTag('family')}</button></div>
   <h3>Alerts${lockTag('alerts')}</h3>${alertsBlock()}
   <h3>Safety</h3><div class="card note" style="display:grid;gap:6px"><span>• Every account belongs to an adult. Kids never sign in.</span><span>• Junior profiles are seen only by other parents' junior profiles. Adults cannot find or invite juniors.</span><span>• Contact details are shared only after an invite is accepted, and for juniors it is the parent's.</span><span>• Junior profiles show first name and last initial only. No home address is ever shown.</span>
-  ${DB.meta.blocked.length?`<button class="link" data-act="unblock" style="justify-self:start">Unblock ${DB.meta.blocked.length} player${DB.meta.blocked.length>1?'s':''}</button>`:''}</div>
-  <h3>Appearance</h3>${seg('theme',[['light','Light'],['dark','Dark'],['auto','System']],DB.meta.theme)}
-  <h3>Prototype</h3><button class="btn danger" data-act="reset">Reset sample data</button>
-  <p class="note" style="text-align:center;margin-top:18px">Courtside Rally v${VERSION} · prototype with sample players · towns are placeholders</p>`};
+  ${S.blocks.length?`<button class="link" data-act="unblock" style="justify-self:start">Unblock ${S.blocks.length} player${S.blocks.length>1?'s':''}</button>`:''}</div>
+  <h3>Appearance</h3>${seg('theme',[['light','Light'],['dark','Dark'],['auto','System']],theme)}
+  <h3>Sign out</h3><div class="list"><button class="btn" data-act="signout">Sign out</button><button class="btn danger" data-act="delRally">Delete my Rally profile</button></div>
+  <p class="note">Deleting your Rally profile removes your account details, players, hits and invites from Rally. Your sign-in stays, so Courtside Tracker keeps working.</p>
+  <p class="note" style="text-align:center;margin-top:18px">Courtside Rally v${VERSION}</p>`};
 function alertsBlock(){if(!can('alerts'))return`<button class="item" data-act="upsell" data-f="alerts"><span class="g"><span class="t">Tell me when a player at my level posts nearby</span></span><span class="tag pro">Pro</span></button>`;
-  const me=cur(),u=me.utr??5,list=DB.meta.alerts.filter(a=>a.for===me.id);
-  return`<div class="list">${list.map(a=>`<div class="item"><span class="g"><span class="t">${esc(T(a.town).name)} · ${range(a.min,a.max)}</span><span class="s" style="display:block">For ${esc(me.name)}</span></span><button class="btn sm danger" data-act="delAlert" data-id="${esc(a.id)}">Remove</button></div>`).join('')}
+  const me=cur(),u=myUtr(me)??5,list=S.alerts.filter(a=>a.player_id===me.id);
+  return`<div class="list">${list.map(a=>`<div class="item"><span class="g"><span class="t">${esc(T(a.town_id).name)} · ${range(a.utr_min,a.utr_max)}</span><span class="s" style="display:block">For ${esc(me.name)} · email alerts arrive in a later version</span></span><button class="btn sm danger" data-act="delAlert" data-id="${esc(a.id)}">Remove</button></div>`).join('')}
   <form id="alertForm" class="card" style="gap:10px"><div class="row2"><label class="f">Town${sel('town',townOpts(),me.towns[0])}</label><label class="f">UTR<span style="display:flex;gap:6px"><input type="number" name="min" step="0.5" value="${Math.round((u-1)*2)/2}" aria-label="UTR from"><input type="number" name="max" step="0.5" value="${Math.round((u+1)*2)/2}" aria-label="UTR to"></span></label></div><button class="btn" type="submit">Add alert</button></form></div>`}
 
-V.editA=()=>{const a=A('me');return`<h2>Account</h2><form id="acctForm">
+V.editA=()=>{const a=S.acct||{};return`<h2>Account</h2><form id="acctForm">
   <label class="f">Your name<input type="text" name="name" value="${esc(a.name)}" required autocomplete="name"></label>
   <label class="f">Mobile number<input type="tel" name="phone" value="${esc(a.phone)}" required autocomplete="tel"></label>
-  <div class="f">Best way to reach you${seg('pref',[['text','Text'],['whatsapp','WhatsApp']],a.pref)}</div>
+  <div class="f">Best way to reach you${seg('pref',[['text','Text'],['whatsapp','WhatsApp']],a.pref||'text')}</div>
   <p class="note" style="margin:0">Shown to the other player (or parent) only after an invite is accepted.</p>
+  <p class="err" id="aErr" hidden></p>
   <button class="btn pri" type="submit">Save</button></form>`};
 
 V.editP=()=>{const p=S.arg?P(S.arg):null,m=mine(),hasAdult=m.some(x=>!x.junior);
-  const d=p||{junior:hasAdult,age:'14U',g:'M',utr:'',ntrp:'',hand:'R',towns:[cur().towns[0]],travel:10,utrLink:'',name:''};
-  return`<h2>${p?'Edit player':'Add a player'}</h2><form id="pForm">
-  ${p?`<p class="note" style="margin:0">${d.junior?'Junior profile':'Adult profile'}</p>`:`<div class="f">Who is this?${seg('kind',[['adult','Me (adult)'],['junior','My child (under 18)']],d.junior?'junior':'adult',false)}</div>${hasAdult?'<p class="note" style="margin:-8px 0 0">An account has one adult profile, so this one is for your child.</p>':''}`}
-  <label class="f"><span id="nmL">${d.junior?'First name and last initial':'Name'}</span><input type="text" name="name" value="${esc(d.name)}" required placeholder="${d.junior?'e.g. Alex D.':'e.g. Sam Rivera'}" autocomplete="off"></label>
-  <div class="f" id="ageRow"${d.junior?'':' hidden'}>Age group${seg('age',AGES.map(a=>[a,a]),d.age||'14U')}</div>
-  <div class="f">Gender${seg('g',[['M','Male'],['F','Female']],d.g)}</div>
-  <div class="row2"><label class="f">UTR<input type="number" name="utr" step="0.01" min="1" max="16.5" value="${d.utr??''}" placeholder="e.g. 6.25"></label>
-  <label class="f" id="ntrpRow"${d.junior?' hidden':''}>NTRP${sel('ntrp',[['','Not rated'],...['2.0','2.5','3.0','3.5','4.0','4.5','5.0','5.5','6.0'].map(x=>[x,x])],d.ntrp!=null&&d.ntrp!==''?(+d.ntrp).toFixed(1):'')}</label></div>
-  <label class="f">UTR profile link (optional)<input type="url" name="utrLink" value="${esc(d.utrLink)}" placeholder="https://app.utrsports.net/profiles/..."></label>
-  <div class="f">Plays${seg('hand',[['R','Right-handed'],['L','Left-handed']],d.hand)}</div>
-  <div class="f">Towns you play in <span class="note" style="font-weight:400">(first one is home)</span><div class="checks">${TOWNS.map(t=>`<label><input type="checkbox" name="towns" value="${t.id}"${d.towns.includes(t.id)?' checked':''}><span>${esc(t.name)}</span></label>`).join('')}</div></div>
-  <label class="f">Will travel up to${sel('travel',[5,10,15,25,40].map(n=>[n,n+' miles'+(n>FREE_MILES&&!can('distance')?' (Pro)':'')]),d.travel)}</label>
+  const d=p||{junior:hasAdult,age:'14U',g:'M',utr:'',ntrp:'',hand:'R',towns:[cur()?cur().towns[0]:S.towns[0].id],travel:10,utrLink:'',name:''};
+  return`<h2>${p?'Edit player':'Add a player'}</h2><form id="pForm">${playerFields(d,!p,hasAdult)}
   <p class="err" id="eErr" hidden></p>
   <button class="btn pri" type="submit">Save</button>
   ${p&&m.length>1?`<button class="btn danger" type="button" data-act="delP" data-id="${esc(p.id)}">Delete this profile</button>`:''}</form>`};
 
 /* ---------- render ---------- */
 function render(){
-  const c=cur();if(c&&DB.meta.cur!==c.id){DB.meta.cur=c.id;persist()}
-  $('#back').hidden=ROOTS.includes(S.view)&&!S.stack.length||ROOTS.includes(S.view);
+  const gated=GATED.includes(S.view);
+  const c=gated?null:cur();
+  if(!gated&&!c){S.view=S.acct?'onboard':'onboard';return render()}
+  if(c&&S.cur!==c.id)setCur(c.id);
+  $('#back').hidden=gated||ROOTS.includes(S.view);
+  $('#tabs').hidden=gated;
   const owner={post:'hits',player:'find',invite:'find',editP:'me',editA:'me',who:'me'}[S.view]||S.view;
   document.querySelectorAll('.tab').forEach(t=>{const on=t.dataset.v===owner;t.classList.toggle('on',on);if(on)t.setAttribute('aria-current','page');else t.removeAttribute('aria-current')});
-  const n=pendingIn();$('#invBadge').innerHTML=n?`<span class="badge">${n}</span>`:'';
-  const w=$('#whoBtn');w.hidden=false;w.innerHTML=`${av(c,'sm')}<span>${esc(c.name.split(' ')[0])}</span>`;
+  const n=c?S.invites.filter(i=>i.to===c.id&&i.status==='pending').length:0;$('#invBadge').innerHTML=n?`<span class="badge">${n}</span>`:'';
+  const w=$('#whoBtn');w.hidden=!c;if(c)w.innerHTML=`${av(c,'sm')}<span>${esc(c.name.split(' ')[0])}</span>`;
   try{app.innerHTML=(V[S.view]||V.hits)()}catch(e){console.error(e);app.innerHTML='<p class="note">Something went wrong showing this screen.</p><button class="btn pri" data-act="tab" data-v="hits">Back to Open hits</button>'}
 }
+
+/* ---------- reading the player form ---------- */
+function readPlayer(f,existing){const fd=new FormData(f),o=Object.fromEntries(fd),towns=fd.getAll('towns'),name=(o.name||'').trim();
+  const junior=existing?existing.junior:(mine().some(x=>!x.junior)?true:o.kind==='junior');
+  if(!name)return{err:'Enter a name.'};
+  if(junior&&!/^\S+(\s+\S\.?)?$/.test(name))return{err:'For juniors, use first name and last initial only (e.g. Alex D.).'};
+  const utr=o.utr===''||o.utr==null?null:Math.round(+o.utr*100)/100,ntrp=junior||!o.ntrp?null:+o.ntrp;
+  if(utr!=null&&!(utr>=1&&utr<=16.5))return{err:'UTR is between 1 and 16.5.'};
+  if(junior&&utr==null)return{err:'Juniors need a UTR (NTRP is for adults). Use your best estimate if unsure.'};
+  if(utr==null&&ntrp==null)return{err:'Add a UTR or a USTA NTRP rating (or both).'};
+  if(!towns.length)return{err:'Pick at least one town.'};
+  const homeT=existing&&towns.includes(existing.towns[0])?[existing.towns[0],...towns.filter(t=>t!==existing.towns[0])]:towns;
+  const link=(o.utrLink||'').trim();if(link&&!/^https:\/\//i.test(link))return{err:'The UTR link must start with https://'};
+  return{row:{name,junior,age_group:junior?o.age:null,gender:o.g==='F'?'F':'M',utr,ntrp,utr_link:link||null,hand:o.hand==='L'?'L':'R',towns:homeT,travel_miles:Math.min(+o.travel||15,can('distance')?MAX_MILES:FREE_MILES)}}}
+const showErr=(id,m)=>{const e=$(id);if(e){e.textContent=m;e.hidden=false;e.scrollIntoView({block:'nearest'})}};
 
 /* ---------- actions ---------- */
 document.addEventListener('click',async e=>{const el=e.target.closest('[data-act]');if(!el||el.disabled)return;const a=el.dataset.act,id=el.dataset.id;
   if(a==='noop')return;
   if(a==='back')return back();
   if(a==='tab'){S.stack=[];return go(el.dataset.v,null,false)}
-  if(a==='go'){if(el.dataset.v==='editP'&&!id&&!can('family')&&mine().length>=1)return upsell('family');return go(el.dataset.v,id||null)}
-  if(a==='theme'){DB.meta.theme=isDark()?'light':'dark';persist();applyTheme();return render()}
+  if(a==='go')return go(el.dataset.v,id||null);
+  if(a==='theme'){setTheme(isDark()?'light':'dark');return render()}
+  if(a==='authmode'){S.authMode=el.dataset.m;return render()}
+  if(a==='forgot')return doForgot();
+  if(a==='signout')return doSignOut();
+  if(a==='reload'){toast('Refreshing…');return refresh()}
   if(a==='upsell')return upsell(el.dataset.f);
   if(a==='upclose')return closeSheet();
-  if(a==='goPro'){DB.meta.plan='pro';persist();closeSheet();toast('Pro is on (demo)');return render()}
-  if(a==='pick'){DB.meta.cur=id;persist();S.stack=[];toast('Now playing as '+P(id).name);return go('hits',null,false)}
+  if(a==='upgrade'){closeSheet();return toast('Pro upgrades are coming soon. Your trial has everything for now.')}
+  if(a==='pick'){setCur(id);S.stack=[];toast('Now playing as '+P(id).name);return go('hits',null,false)}
+  if(a==='addP'){if(!can('family')&&mine().length>=1)return upsell('family');return go('editP')}
   if(a==='hf'){S.hf=el.dataset.f;return render()}
   if(a==='it'){S.it=el.dataset.t;return render()}
   if(a==='togF'){S.showF=!S.showF;return render()}
   if(a==='clearF'){S.f={town:'',g:'',band:'',min:'',max:'',hand:''};return render()}
   if(a==='newPost'){if(!can('posts')&&myOpenPosts().length>=FREE_POSTS)return upsell('posts');return go('post')}
-  if(a==='cancelPost'){if(!await ask('Cancel this open hit?','Cancel hit'))return;const x=DB.posts.find(p=>p.id===id);if(x)x.status='cancelled';persist();toast('Hit cancelled');return render()}
-  if(a==='imin'){const x=DB.posts.find(p=>p.id===id),p=x&&P(x.by),me=cur();if(!x||!visible(p))return;
-    let parent=false;if(me.junior){if(!await ask('A parent or guardian will be at the court for this hit.','Yes, send'))return;parent=true}
-    createInvite({to:p.id,post:x.id,d:x.d,t:x.t,dur:x.dur,town:x.town,parent,note:''});toast('Request sent to '+p.name.split(' ')[0]);return render()}
-  if(a==='accept'||a==='decline'){const i=DB.invites.find(x=>x.id===id);if(!i)return;i.status=a==='accept'?'accepted':'declined';persist();
-    if(a==='accept'){S.it='ok';toast('Confirmed! Contact details are below.')}else toast('Invite declined');return render()}
-  if(a==='cancelInv'){const i=DB.invites.find(x=>x.id===id);if(i&&await ask('Cancel this invite?','Cancel invite')){i.status='cancelled';persist();render()}return}
-  if(a==='fav'){if(!can('favorites'))return upsell('favorites');const f=DB.meta.favs,k=f.indexOf(id);if(k>=0)f.splice(k,1);else f.push(id);persist();toast(k>=0?'Removed from favorites':'Saved to favorites');return render()}
-  if(a==='block'){const p=P(id);if(!await ask('Block '+p.name+'? You will not see each other, and they cannot invite you.','Block'))return;DB.meta.blocked.push(id);persist();toast(p.name+' is blocked');S.stack=[];return go('find',null,false)}
-  if(a==='report'){if(await ask('Report this profile? We review every report, and you can block them too.','Report'))toast('Thanks. Report received (demo).');return}
-  if(a==='unblock'){if(await ask('Unblock everyone you blocked?','Unblock')){DB.meta.blocked=[];persist();render()}return}
   if(a==='courtside')return toast('Later: opens Courtside Tracker with both players filled in.');
-  if(a==='delAlert'){DB.meta.alerts=DB.meta.alerts.filter(x=>x.id!==id);persist();return render()}
-  if(a==='delP'){const p=P(id);if(!await ask('Delete '+p.name+'\'s profile and their invites?','Delete'))return;DB.players=DB.players.filter(x=>x.id!==id);DB.invites=DB.invites.filter(i=>i.from!==id&&i.to!==id);DB.posts=DB.posts.filter(x=>x.by!==id);persist();toast('Profile deleted');S.stack=[];return go('me',null,false)}
-  if(a==='reset'){if(!await ask('Reset all sample players, hits and invites back to the start?','Reset'))return;const th=DB.meta.theme;DB=seed();DB.meta.theme=th;persist();S.stack=[];S.f={town:'',g:'',band:'',min:'',max:'',hand:''};toast('Sample data reset');return go('hits',null,false)}
+  return busy(async()=>{try{
+    if(a==='cancelPost'){if(!await ask('Cancel this open hit?','Cancel hit'))return;await patch('rally_posts','id=eq.'+id,{status:'cancelled'});toast('Hit cancelled');return refresh()}
+    if(a==='imin'){const x=S.posts.find(p=>p.id===id),p=x&&P(x.by),me=cur();if(!x||!visible(p))return;
+      let parent=false;if(me.junior){if(!await ask('A parent or guardian will be at the court for this hit.','Yes, send'))return;parent=true}
+      await ins('rally_invites',{from_player:me.id,to_player:p.id,post_id:x.id,day:x.d,start_time:x.t,duration_min:x.dur,town_id:x.town,parent_present:parent},false);
+      await refresh(true);const r=S.invites.find(i=>i.post===x.id&&i.from===me.id);
+      toast(r&&r.status==='accepted'?p.name.split(' ')[0]+' accepted! Contact details are in Invites.':'Request sent to '+p.name.split(' ')[0]);return}
+    if(a==='respond'){const act=el.dataset.a;if(act==='cancelled'&&!await ask('Cancel this invite?','Cancel invite'))return;
+      await rpc('rally_respond',{p_invite:id,p_action:act});if(act==='accepted')S.it='ok';
+      toast({accepted:'Confirmed! Contact details are below.',declined:'Invite declined',cancelled:'Invite cancelled'}[act]);return refresh()}
+    if(a==='fav'){if(!can('favorites'))return upsell('favorites');if(S.favs.includes(id)){await del('rally_favorites','player_id=eq.'+id);toast('Removed from favorites')}else{await ins('rally_favorites',{player_id:id},false);toast('Saved to favorites')}return refresh(true)}
+    if(a==='block'){const p=P(id);if(!await ask('Block '+p.name+'? You will not see each other, and they cannot invite you.','Block'))return;await ins('rally_blocks',{player_id:id},false);toast(p.name+' is blocked');S.stack=[];await refresh(true);return go('find',null,false)}
+    if(a==='report'){if(!await ask('Report this profile? We review every report, and you can block them too.','Report'))return;await ins('rally_reports',{player_id:id},false);return toast('Thanks. Your report was sent.')}
+    if(a==='unblock'){if(!await ask('Unblock everyone you blocked?','Unblock'))return;await del('rally_blocks','user_id=eq.'+UID());return refresh()}
+    if(a==='delAlert'){await del('rally_alerts','id=eq.'+id);return refresh(true)}
+    if(a==='delP'){const p=P(id);if(!await ask('Delete '+p.name+'\'s profile, with their hits and invites?','Delete'))return;await del('rally_players','id=eq.'+id);toast('Profile deleted');S.stack=[];await refresh(true);return go('me',null,false)}
+    if(a==='delRally'){if(!await ask('Delete your Rally profile, players, hits and invites? Your sign-in and Courtside Tracker are not affected.','Delete'))return;
+      if(!await ask('Last check: this cannot be undone.','Yes, delete'))return;
+      await del('rally_accounts','user_id=eq.'+UID());Object.assign(S,{acct:null,players:[],posts:[],invites:[],contacts:{}});toast('Your Rally profile was deleted');await refresh(true);S.view='onboard';return render()}
+  }catch(err){const m=errMsg(err);if(m==='FREE_LIMIT_INVITES')return upsell('invites');if(err.authLost){S.view='auth';return render()}toast(m)}});
 });
 document.addEventListener('change',e=>{const t=e.target;
-  if(t.name==='plan'&&t.closest('.demo')){if(t.value==='trial'){DB.meta.plan='trial';DB.meta.trialStart=Date.now()}else DB.meta.plan=t.value;persist();return render()}
-  if(t.name==='theme'&&t.closest('.seg')&&S.view==='me'){DB.meta.theme=t.value;persist();applyTheme();return}
+  if(t.name==='theme'&&S.view==='me'){setTheme(t.value);return}
   if(t.form&&t.form.id==='findForm'){const fd=new FormData(t.form);S.f={...S.f,...Object.fromEntries(fd)};if(t.name==='band')S.f.band=t.value;return render()}
-  if(t.name==='kind'&&t.form&&t.form.id==='pForm'){const j=t.value==='junior';$('#ageRow').hidden=!j;$('#ntrpRow').hidden=j;$('#nmL').textContent=j?'First name and last initial':'Name';return}
-  if(t.name==='travel'&&t.form&&t.form.id==='pForm'&&+t.value>FREE_MILES&&!can('distance')){t.value=String(FREE_MILES);upsell('distance')}
+  if(t.name==='kind'&&t.form){const j=t.value==='junior';$('#ageRow').hidden=!j;t.form.querySelectorAll('[data-adult]').forEach(x=>x.hidden=j);$('#nmL').textContent=j?'First name and last initial':'Name';
+    $('#rateHint').textContent=j?'Juniors need a UTR. Not sure? Look it up at app.utrsports.net or use your best estimate.':'Enter a UTR, an NTRP, or both. You need at least one.';return}
+  if(t.name==='travel'&&t.form&&+t.value>FREE_MILES&&!can('distance')){t.value=String(FREE_MILES);upsell('distance')}
 });
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,fd=new FormData(f),o=Object.fromEntries(fd);
-  if(f.id==='postForm'){const er=$('#pErr'),min=+o.min,max=+o.max;
-    if(!o.d||o.d<today()){er.textContent='Pick today or a later day.';er.hidden=false;return}
-    if(!(min>0&&max>=min)){er.textContent='Set a UTR range where "to" is at least "from".';er.hidden=false;return}
+  if(f.id==='authForm')return doAuth(o);
+  busy(async()=>{try{
+  if(f.id==='onbForm'){const r=readPlayer(f,null);if(r.err)return showErr('#eErr',r.err);
+    if(!S.acct){const name=(o.aname||'').trim(),phone=(o.phone||'').trim();if(!name||!phone)return showErr('#eErr','Enter your name and mobile number.');
+      const acc=await ins('rally_accounts',{name,phone,pref:o.pref==='whatsapp'?'whatsapp':'text'});S.acct=acc&&acc[0]}
+    const p=await ins('rally_players',r.row);if(p&&p[0])setCur(p[0].id);
+    await loadAll();S.stack=[];toast('You are all set. Check Invites for a welcome invite.');return go('hits',null,false)}
+  if(f.id==='postForm'){const min=+o.min,max=+o.max;
+    if(!o.d||o.d<today())return showErr('#pErr','Pick today or a later day.');
+    if(!(min>=1&&max>=min&&max<=16.5))return showErr('#pErr','Set a UTR range where "to" is at least "from".');
     if(!can('posts')&&myOpenPosts().length>=FREE_POSTS)return upsell('posts');
-    DB.posts.push({id:newId(),by:cur().id,d:o.d,t:o.t,dur:+o.dur,town:o.town,min,max,court:o.court==='1',note:(o.note||'').trim().slice(0,240),rec:!!o.rec&&can('recurring'),status:'open',created:Date.now()});
-    persist();toast('Your hit is posted');S.stack=[];return go('hits',null,false)}
-  if(f.id==='invForm'){const p=P(S.arg),er=$('#iErr');if(!p)return;
+    await ins('rally_posts',{player_id:cur().id,day:o.d,start_time:o.t,duration_min:+o.dur,town_id:o.town,utr_min:min,utr_max:max,has_court:o.court==='1',note:(o.note||'').trim().slice(0,240)||null,weekly:!!o.rec&&can('recurring')},false);
+    toast('Your hit is posted');S.stack=[];await refresh(true);return go('hits',null,false)}
+  if(f.id==='invForm'){const p=P(S.arg);if(!p)return;
     if(invitesLeft()===0)return upsell('invites');
-    if(!o.d||o.d<today()){er.textContent='Pick today or a later day.';er.hidden=false;return}
-    const inv=createInvite({to:p.id,d:o.d,t:o.t,dur:+o.dur,town:o.town,note:(o.note||'').trim().slice(0,240),parent:!!o.parent});if(!inv)return;
-    DB.meta.sent[monthKey()]=sentThisMonth()+1;persist();toast('Invite sent to '+p.name.split(' ')[0]);S.it='sent';S.stack=[];return go('invites',null,false)}
-  if(f.id==='acctForm'){const a=A('me');a.name=o.name.trim()||a.name;a.phone=o.phone.trim()||a.phone;a.pref=o.pref;persist();toast('Saved');return back()}
-  if(f.id==='alertForm'){const min=+o.min,max=+o.max;if(!(max>=min))return toast('Set "to" at least "from".');DB.meta.alerts.push({id:newId(),for:cur().id,town:o.town,min,max});persist();toast('Alert added. You will be told when a match posts.');return render()}
-  if(f.id==='pForm'){const er=$('#eErr'),towns=fd.getAll('towns'),name=(o.name||'').trim();
-    if(!name){er.textContent='Enter a name.';er.hidden=false;return}
-    if(!towns.length){er.textContent='Pick at least one town.';er.hidden=false;return}
-    const existing=S.arg?P(S.arg):null,junior=existing?existing.junior:(mine().some(x=>!x.junior)?true:o.kind==='junior');
-    if(junior&&!/^\S+(\s+\S\.?)?$/.test(name)){er.textContent='For juniors, use first name and last initial only (e.g. Alex D.).';er.hidden=false;return}
-    const utr=o.utr===''?null:Math.round(+o.utr*100)/100;
-    if(utr!=null&&!(utr>=1&&utr<=16.5)){er.textContent='UTR is between 1 and 16.5.';er.hidden=false;return}
-    const home0=existing&&towns.includes(existing.towns[0])?[existing.towns[0],...towns.filter(t=>t!==existing.towns[0])]:towns;
-    const p=existing||{id:newId(),acct:'me',active:true,junior};
-    Object.assign(p,{name,age:junior?o.age:null,g:o.g==='F'?'F':'M',utr,ntrp:junior||!o.ntrp?null:+o.ntrp,utrLink:(o.utrLink||'').trim(),hand:o.hand==='L'?'L':'R',towns:home0,travel:Math.min(+o.travel,can('distance')?MAX_MILES:FREE_MILES)});
-    if(!existing){DB.players.push(p);DB.meta.cur=p.id}
-    persist();toast(existing?'Saved':'Profile added. Now playing as '+name);S.stack=[];return go(existing?'me':'hits',null,false)}
+    if(!o.d||o.d<today())return showErr('#iErr','Pick today or a later day.');
+    await ins('rally_invites',{from_player:cur().id,to_player:p.id,day:o.d,start_time:o.t,duration_min:+o.dur,town_id:o.town,note:(o.note||'').trim().slice(0,240)||null,parent_present:!!o.parent},false);
+    await refresh(true);const last=S.invites.filter(i=>i.from===cur().id&&i.to===p.id).sort((a,b)=>b.created.localeCompare(a.created))[0];
+    toast(last&&last.status==='accepted'?p.name.split(' ')[0]+' accepted! Contact details are in Invites.':'Invite sent to '+p.name.split(' ')[0]);
+    S.it=last&&last.status==='accepted'?'ok':'sent';S.stack=[];return go('invites',null,false)}
+  if(f.id==='acctForm'){const name=(o.name||'').trim(),phone=(o.phone||'').trim();if(!name||!phone)return showErr('#aErr','Enter your name and mobile number.');
+    await patch('rally_accounts','user_id=eq.'+UID(),{name,phone,pref:o.pref==='whatsapp'?'whatsapp':'text'});toast('Saved');await refresh(true);return back()}
+  if(f.id==='alertForm'){const min=+o.min,max=+o.max;if(!(max>=min))return toast('Set "to" at least "from".');
+    await ins('rally_alerts',{player_id:cur().id,town_id:o.town,utr_min:min,utr_max:max},false);toast('Alert added');return refresh()}
+  if(f.id==='pForm'){const ex=S.arg?P(S.arg):null,r=readPlayer(f,ex);if(r.err)return showErr('#eErr',r.err);
+    if(ex){const row={...r.row};delete row.junior;await patch('rally_players','id=eq.'+ex.id,row);toast('Saved')}
+    else{if(!can('family')&&mine().length>=1)return upsell('family');const p=await ins('rally_players',r.row);if(p&&p[0])setCur(p[0].id);toast('Profile added. Now playing as '+r.row.name)}
+    S.stack=[];await refresh(true);return go(ex?'me':'hits',null,false)}
+  }catch(err){const m=errMsg(err);if(m==='FREE_LIMIT_INVITES')return upsell('invites');if(err.authLost){S.view='auth';return render()}
+    const box=f.querySelector('.err');if(box){box.textContent=m;box.hidden=false}else toast(m)}});
 });
 
-load();applyTheme();persist();
-if(mine().length>1&&can('family')){S.view='who'}
-render();
+/* ---------- start ---------- */
+async function init(){applyTheme();S.view='loading';render();Auth.load();
+  const h=takeHash();
+  if(h){try{const u=await sbRaw('/auth/v1/user',{token:h.access_token});Auth.set(sbSession({...h,user:u}))}catch(e){toast('That link has expired. Please try again.')}}
+  if(!Auth.s){S.view='auth';return render()}
+  try{await loadAll();S.view=(!S.acct||!mine().length)?'onboard':(mine().length>1&&can('family')?'who':'hits');render()}
+  catch(e){if(e.authLost){S.view='auth';S.authMode='in';return render()}showOffline(e);S.view='auth';S.authMode='in';render();toast(errMsg(e))}
+  setInterval(()=>{if(!document.hidden&&Auth.s&&!GATED.includes(S.view)&&!['post','invite','editP','editA','onboard'].includes(S.view)&&!S.busy)refresh(true)},45000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Auth.s&&ROOTS.includes(S.view))refresh(true)});
+}
+init();
 }
 </script>
 </body>
