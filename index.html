@@ -38,6 +38,7 @@ header{background:var(--court);color:#fff;position:sticky;top:0;z-index:5}
 .whochip{display:flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border-radius:99px;background:rgba(255,255,255,.14);color:#fff;font-weight:600;font-size:14px;max-width:150px;flex:none}
 .whochip span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .brand>div{min-width:0;overflow:hidden}
+.ver{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:99px;background:rgba(255,255,255,.16);color:#fff;font:600 11px/1.2 Barlow,system-ui,sans-serif;font-style:normal;letter-spacing:0;text-transform:none;vertical-align:middle;opacity:.9}
 @media (max-width:440px){.whochip{padding:3px;gap:0}.whochip span:last-child{display:none}.hd h1{font-size:clamp(17px,5.6vw,22px)}}
 
 main{max-width:620px;margin:0 auto;padding:16px 14px 120px}
@@ -165,7 +166,7 @@ body.busy{cursor:progress}body.busy main button{pointer-events:none;opacity:.85}
 <header><div class="hd">
   <button class="ib" id="back" data-act="back" aria-label="Back" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
   <div class="brand"><svg class="blogo" viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="22" fill="#2e7d4f"/><path d="M50 88C38 72 24 60 24 42A26 26 0 1 1 76 42C76 60 62 72 50 88Z" fill="#0f2c4c"/><circle cx="50" cy="42" r="15" fill="#d7f03c"/><path d="M40 33c5 6 5 12 0 18M60 33c-5 6-5 12 0 18" fill="none" stroke="#0f2c4c" stroke-width="2.4" stroke-linecap="round"/></svg>
-  <div><h1>Courtside <b>Rally</b></h1><div class="sub">Find someone to hit with</div></div></div>
+  <div><h1>Courtside <b>Rally</b></h1><div class="sub">Find someone to hit with<span class="ver" id="ver">v0.2.5</span></div></div></div>
   <button class="whochip" id="whoBtn" data-act="go" data-v="who" aria-label="Switch player" hidden></button>
   <button class="ib" data-act="theme" aria-label="Toggle dark or light mode" id="themeBtn"></button>
 </div></header>
@@ -187,7 +188,7 @@ body.busy{cursor:progress}body.busy main button{pointer-events:none;opacity:.85}
    The database enforces the safety rules and plan limits (see rally/SUPABASE.md);
    this page mirrors them so people get clear messages before they hit a wall.
    ============================================================ */
-const VERSION='0.2.4';
+const VERSION='0.2.5';
 const SB={url:'https://xnazxvtnpxifogvbrbws.supabase.co',key:'sb_publishable_aNM_gCBDFX85WAum_4za-w_WnECePLw'};
 const FREE_INVITES=3, FREE_POSTS=1, FREE_MILES=15, MAX_MILES=40;
 const PRO=['family','invites','filters','posts','recurring','alerts','favorites','distance'];
@@ -564,6 +565,7 @@ V.me=()=>{const a=S.acct||{},m=[...mine()].sort((x,y)=>(x.junior-y.junior)||x.cr
   <span class="note">${pl==='Free'?FREE_INVITES+' invites a month ('+invitesLeft()+' left), '+FREE_POSTS+' open hit, '+FREE_MILES+' mi, one profile.':pl==='Pro'?'Everything unlocked. Thanks for supporting the app.':'You have every Pro feature while the trial lasts. After that you move to Free.'}</span>
   ${pl==='Pro'?'':'<button class="btn" data-act="upsell" data-f="family">See Pro</button>'}</div>
   <h3>Account</h3><button class="item" data-act="go" data-v="editA"><span class="g"><span class="t">${esc(a.name)}</span><span class="s" style="display:block">${esc(Auth.s.user.email)} · ${esc(a.phone||'no phone')} · prefers ${a.pref==='whatsapp'?'WhatsApp':'text'}</span></span>›</button>
+  <button class="item" data-act="go" data-v="chpw" style="margin-top:10px"><span class="g"><span class="t">Change password</span><span class="s" style="display:block">Also changes it for Courtside Tracker</span></span>›</button>
   <h3>Players on this account</h3><div class="list">${m.map((p,i)=>{const lock=i>0&&!can('family');return`<button class="item" data-act="${lock?'upsell':'go'}" data-f="family" data-v="editP" data-id="${esc(p.id)}">${av(p)}<span class="g"><span class="t">${esc(p.name)}</span><span class="s" style="display:block">${p.junior?esc(p.age)+' junior · ':''}${esc(level(p))} · ${handL(p)} · ${p.towns.map(t=>esc(T(t).name)).join(', ')}</span></span>${lock?'<span class="tag pro">Pro</span>':'›'}</button>`}).join('')}
   <button class="btn" data-act="addP">+ Add a player${lockTag('family')}</button></div>
   <h3>Alerts${lockTag('alerts')}</h3>${alertsBlock()}
@@ -578,6 +580,11 @@ function alertsBlock(){if(!can('alerts'))return`<button class="item" data-act="u
   return`<div class="list">${list.map(a=>`<div class="item"><span class="g"><span class="t">${esc(T(a.town_id).name)} · ${range(a.utr_min,a.utr_max)}</span><span class="s" style="display:block">For ${esc(me.name)} · email alerts arrive in a later version</span></span><button class="btn sm danger" data-act="delAlert" data-id="${esc(a.id)}">Remove</button></div>`).join('')}
   <form id="alertForm" class="card" style="gap:10px"><div class="row2"><label class="f">Town${sel('town',townOpts(),me.towns[0])}</label><label class="f">UTR<span style="display:flex;gap:6px"><input type="number" name="min" step="0.5" value="${Math.round((u-1)*2)/2}" aria-label="UTR from"><input type="number" name="max" step="0.5" value="${Math.round((u+1)*2)/2}" aria-label="UTR to"></span></label></div><button class="btn" type="submit">Add alert</button></form></div>`}
 
+V.chpw=()=>`<h2>Change password</h2><p class="note" style="margin:-6px 0 14px">For ${esc(Auth.s.user.email)}. Your new password also works for Courtside Tracker, since they share one sign-in.</p>
+  <form id="chpwForm" novalidate><label class="f">New password<input type="password" name="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters"></label>
+  <label class="f">Type it again<input type="password" name="password2" required minlength="8" autocomplete="new-password"></label>
+  <p class="err" id="cErr" hidden></p><button class="btn pri" type="submit" style="min-height:54px">Save new password</button>
+  <p class="note" style="margin:0">Can't remember your current one and signed out? Use "Forgot password?" on the sign-in screen instead.</p></form>`;
 V.editA=()=>{const a=S.acct||{};return`<h2>Account</h2><form id="acctForm">
   <label class="f">Your name<input type="text" name="name" value="${esc(a.name)}" required autocomplete="name"></label>
   <label class="f">Mobile number<input type="tel" name="phone" value="${esc(a.phone)}" required autocomplete="tel"></label>
@@ -595,13 +602,14 @@ V.editP=()=>{const p=S.arg?P(S.arg):null,m=mine(),hasAdult=m.some(x=>!x.junior);
 
 /* ---------- render ---------- */
 function render(){
+  {const v=$('#ver');if(v&&v.textContent!=='v'+VERSION)v.textContent='v'+VERSION}
   const gated=GATED.includes(S.view);
   const c=gated?null:cur();
   if(!gated&&!c){S.view=S.acct?'onboard':'onboard';return render()}
   if(c&&S.cur!==c.id)setCur(c.id);
   $('#back').hidden=gated||ROOTS.includes(S.view);
   $('#tabs').hidden=gated;
-  const owner={post:'hits',player:'find',invite:'find',editP:'me',editA:'me',who:'me'}[S.view]||S.view;
+  const owner={post:'hits',player:'find',invite:'find',editP:'me',editA:'me',who:'me',chpw:'me'}[S.view]||S.view;
   document.querySelectorAll('.tab').forEach(t=>{const on=t.dataset.v===owner;t.classList.toggle('on',on);if(on)t.setAttribute('aria-current','page');else t.removeAttribute('aria-current')});
   const n=c?S.invites.filter(i=>i.to===c.id&&i.status==='pending').length+unseenW(c.id).length:0;$('#invBadge').innerHTML=n?`<span class="badge">${n}</span>`:'';
   const w=$('#whoBtn');w.hidden=!c;if(c)w.innerHTML=`${av(c,'sm')}<span>${esc(c.name.split(' ')[0])}</span>`;
@@ -680,6 +688,9 @@ document.addEventListener('change',e=>{const t=e.target;
 });
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,fd=new FormData(f),o=Object.fromEntries(fd);
   if(f.id==='authForm')return doAuth(o);
+  if(f.id==='chpwForm'){const pw=o.password||'';if(pw.length<8)return showErr('#cErr','Use at least 8 characters.');if(pw!==o.password2)return showErr('#cErr','The two passwords do not match.');
+    return busy(async()=>{try{await api('/auth/v1/user',{method:'PUT',body:{password:pw}});toast('Password changed');S.stack=[];go('me',null,false)}
+      catch(err){showErr('#cErr',err.code==='same_password'||/different from the old/i.test(err.message||'')?'That is your current password. Choose a different one.':errMsg(err))}})}
   if(f.id==='resetForm'){const pw=o.password||'';if(pw.length<8)return showErr('#rErr','Use at least 8 characters.');if(pw!==o.password2)return showErr('#rErr','The two passwords do not match.');
     return busy(async()=>{try{await api('/auth/v1/user',{method:'PUT',body:{password:pw}});toast('Password updated');await loadAll();S.stack=[];S.view=(!S.acct||!mine().length)?'onboard':'hits';render()}
       catch(err){showErr('#rErr',errMsg(err))}})}
